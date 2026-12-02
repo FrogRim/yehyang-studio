@@ -80,3 +80,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python -B release/publish_initial.py
+      - name: Verify anonymous installer downloads
+        run: |
+          python -B - <<'PY'
+          import hashlib
+          import urllib.request
+          from release.publish_initial import ASSETS, REPOSITORY, TAG
+
+          base = f"https://github.com/{REPOSITORY}/releases/download/{TAG}/"
+          for name in ("install-manifest.json", "YehyangStudio-Setup-0.1.0.exe"):
+              size, digest = ASSETS[name]
+              with urllib.request.urlopen(base + name, timeout=60) as response:
+                  data = response.read(size + 1)
+              if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+                  raise RuntimeError("Public download verification failed: " + name)
+              print("PASS  Anonymous HTTPS download and SHA256: " + name)
+          PY
