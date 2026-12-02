@@ -165,4 +165,9 @@ exit $LASTEXITCODE
     if ($mockCode -ne 1 -or -not ($mockOutput -join "`n").Contains('This version is already published.')) { $mockOutput | ForEach-Object { Write-Host $_ }; throw 'Published release guard failed.' }
     Write-Host 'PASS  Existing published version is not overwritten (mocked GitHub response).'
     Write-Host ('PASS  All publication validation tests. Logs: ' + $root)
+} catch {
+    Write-Error -ErrorRecord $_ -ErrorAction Continue
+    exit 1
 } finally { Set-Location -LiteralPath $prior.Path }
+# Rejection cases intentionally return 1. Report the test suite result instead.
+exit 0
