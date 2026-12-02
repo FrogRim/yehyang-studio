@@ -1,0 +1,20 @@
+Whisper 음성 인식
+
+이 배포판은 whisper.cpp와 ggml의 Windows 실행 파일, 다국어 Whisper small Q5_1 모델을 사용합니다.
+모델은 설치 시 별도 파일로 받습니다.
+SHA-256 ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb
+크기 190085487 바이트
+원본 모델
+https://huggingface.co/ggerganov/whisper.cpp/blob/0b364b566045a405be7225ee1e415a073e04da77/ggml-small-q5_1.bin
+
+초기 편집기에서 시험한 실행 파일을 유지했습니다. 해당 실행 파일의 정확한 whisper.cpp 릴리스 버전은 확인하지 못했습니다.
+새 실행 파일로 교체할 때에는 음성 인식과 내보내기 시험을 다시 실행해야 합니다.
+
+whisper.cpp / ggml
+https://github.com/ggml-org/whisper.cpp
+https://github.com/ggml-org/ggml
+LICENSE-ggml.txt
+
+OpenAI Whisper
+https://github.com/openai/whisper
+LICENSE-Whisper.txt

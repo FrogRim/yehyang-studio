@@ -1,0 +1,42 @@
+예향Studio에 사용된 소프트웨어
+
+예향Studio의 자체 소스에는 루트 LICENSE의 MIT 라이선스가 적용됩니다.
+외부 프로그램, 라이브러리와 모델에는 각각의 라이선스가 적용됩니다.
+전체 목록과 소스 링크는 루트 THIRD_PARTY.md에 있습니다.
+
+FilmCraft 0.21.0
+ArtCraft Team과 FilmCraft 기여자
+vendor/filmcraft/LICENSE-MIT, LICENSE-APACHE, NOTICE, OFL-*.txt
+https://github.com/storytold/filmcraft/tree/1d72183dba1a424c16404741982472f98e294253
+
+FFmpeg 8.1.1 full build
+FFmpeg 개발진, Gyan과 각 구성 요소의 저작권자
+설치 프로그램이 Gyan의 공식 배포 파일을 직접 내려받습니다.
+licenses/FFmpeg-GPL-3.txt, licenses/FFmpeg-build-and-source.txt
+https://github.com/GyanD/codexffmpeg/releases/tag/8.1.1
+
+CPython 3.11.11
+Python Software Foundation
+licenses/Python-LICENSE.txt
+https://github.com/python/cpython/tree/v3.11.11
+
+Whisper와 ggml
+OpenAI, whisper.cpp 및 ggml 기여자
+vendor/whisper/LICENSE-Whisper.txt, LICENSE-ggml.txt, ORIGIN.txt
+https://github.com/openai/whisper
+https://github.com/ggml-org/whisper.cpp
+
+Qwen3.5-4B, llama.cpp와 LLVM OpenMP
+Alibaba Cloud, llama.cpp 및 LLVM 기여자
+vendor/qwen/LICENSE-Qwen.txt, LICENSE-llama.cpp.txt, LICENSE-LLVM-OpenMP, ORIGIN.txt
+https://huggingface.co/Qwen/Qwen3.5-4B
+https://huggingface.co/unsloth/Qwen3.5-4B-GGUF
+https://github.com/ggml-org/llama.cpp/releases/tag/b12868
+
+Microsoft Visual C++ Runtime
+Microsoft Corporation
+Windows x64 CRT와 OpenMP 재배포 파일을 앱 폴더에서 사용합니다.
+
+Windows
+화면에는 Windows의 .NET Framework 4.8과 설치된 시스템 글꼴을 사용합니다.
+Windows 시스템 글꼴은 이 배포판에 포함하지 않습니다.

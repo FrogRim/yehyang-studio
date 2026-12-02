@@ -1,0 +1,26 @@
+{
+  "repository": "https://github.com/storytold/filmcraft",
+  "version": "0.21.0",
+  "commit": "1d72183dba1a424c16404741982472f98e294253",
+  "source_url": "https://github.com/storytold/filmcraft/releases/download/v0.21.0/filmcraft-0.21.0-windows-x64-portable.zip",
+  "source_sha256": "59aa7c7f8e4ad2bb14ce58622b4d22d7ed0142172c5597a6a3f81f6eb20862da",
+  "files": {
+    "filmcraft-cli.exe": "81153ca9bd75829863222f1212ea66b8a267d1933eaf479b04c7789d1ea346fa",
+    "LICENSE-APACHE": "eb3d7b5485466acbd81f2b496f595ab637d2792e268206b27d99e793bdb67549",
+    "LICENSE-MIT": "5fda8da5bfefc9ccc258624027b65f1335a272f7e1262a222e41509e6928b9cc",
+    "NOTICE": "f97190d23baaf3143dbd3aa29f6384840320ec7b1777ab755fe6341a3a43561b",
+    "OFL-biz-ud-mincho.txt": "9c244a5edd2525aa4aa43dd714d7de00f3b3591a522d82d724db3644b5a95568",
+    "OFL-biz-ud-pgothic.txt": "062c81ae55b5ddd56c08331c8fe86598c1ef7f4453560c74706427a008b68534",
+    "OFL-lxgw-wenkai-lite.txt": "7752fbb4e6c855f73a57a30caac80f583115658c656e11383d741571ddfa8882",
+    "OFL-nanum-gothic.txt": "6bca0c1a8c713fa5e703c5427a273ea736181c558312962569c28b4cb390fee3",
+    "OFL-noto-sans-arabic.txt": "3b7e321615e412e5fbb9eab5bf1c0a4cb84c732d3d5a9e9e3822972d5fb70b97",
+    "OFL-noto-sans-cjk-sc.txt": "88f117575237307bdd86a17ef15e21790fc9a662fe4dfb103ca1ca077f0d9982",
+    "OFL-noto-sans-devanagari.txt": "41221cfdd268fa8e338829cccec0526e0200a0ce9e0bc3c627254c12a99d3a98",
+    "OFL-noto-sans-georgian.txt": "2c9d69cc13d29394783a99d12a823fd6bc4b2069e6ce795a5515ae187e858da7",
+    "OFL-noto-sans-hebrew.txt": "1acb8a4cf8e3d441eb573174faab52139071fee5cfa5e3e3f148becf90a54631",
+    "OFL-noto-sans-symbols-2.txt": "dee1e0758c6ce86a7aee4aa812387de573fbe1b9a78bfc8332515fac2762aba5",
+    "OFL-noto-sans-symbols.txt": "dee1e0758c6ce86a7aee4aa812387de573fbe1b9a78bfc8332515fac2762aba5",
+    "OFL-noto-sans-thai.txt": "0e4067898723c9acddf967edda99a5ed2088cd857a8e9949084f609358efe38a",
+    "OFL-shippori-mincho.txt": "0aef534f5885c2f30b360ed5fb09ea4661a40ec62845c35f8354e26d7977d87d"
+  }
+}

@@ -1,0 +1,60 @@
+name: Windows checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+      FILMCRAFT_OLLAMA_MODEL: 'off'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install lint tool
+        run: python -m pip install ruff==0.15.10
+      - name: Verify and install test engines
+        shell: powershell
+        run: ./scripts/Get-TestDependencies.ps1
+      - name: Lint Python
+        run: python -m ruff check church tests evaluation release package_portable.py package_release.py
+      - name: Build editor
+        shell: powershell
+        run: ./desktop/build.ps1 -Output .work/ci/YehyangStudio.exe
+      - name: Build installer
+        shell: powershell
+        run: ./installer/build.ps1 -Output .work/ci/YehyangStudio-Setup.exe
+      - name: Test editor and media output
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          python -B -m unittest discover -s tests -v 2>&1 | Tee-Object -FilePath .work/ci/tests.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test release packaging
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          python -B -m unittest discover -s release -p 'test_*.py' -v 2>&1 | Tee-Object -FilePath .work/ci/packaging.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test publication validation
+        shell: powershell
+        run: ./scripts/Test-Publication.ps1
+      - name: Test installation and recovery
+        shell: powershell
+        run: ./installer/test.ps1 -Setup .work/ci/YehyangStudio-Setup.exe -Work .work/release-installer
+      - name: Save check logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-check-logs
+          path: |
+            .work/ci/*.log
+            .work/publication-tests/**/*.log
+            .work/release-installer/**/*.log
