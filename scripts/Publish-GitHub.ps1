@@ -41,6 +41,22 @@ function Read-OptionalApi([string]$Path) {
     Write-Host $body
     throw ('GitHub request failed with exit code ' + $code + '. No publication was completed.')
 }
+function Find-Release([string]$Repository, [string]$ReleaseTag) {
+    $page = 1
+    $tagMatches = @()
+    do {
+        # Drafts can be absent from /releases/tags/{tag}. The authenticated list includes them.
+        $body = Invoke-Checked gh @('api', ('repos/' + $Repository + '/releases?per_page=100&page=' + $page))
+        $document = $body | ConvertFrom-Json
+        $rows = @($document)
+        $tagMatches += @($rows | Where-Object { $_.tag_name -eq $ReleaseTag })
+        if ($tagMatches.Count -gt 1) { throw ('Multiple releases use tag ' + $ReleaseTag + '. No release was changed.') }
+        $page++
+    } while ($rows.Count -eq 100)
+    if ($tagMatches.Count -eq 0) { return $null }
+    if ([string]$tagMatches[0].id -notmatch '^[1-9][0-9]*$') { throw 'GitHub returned an invalid release ID.' }
+    return $tagMatches[0]
+}
 function Read-Head {
     $ErrorActionPreference = 'Continue'
     $result = & git rev-parse --verify --quiet HEAD 2>&1
@@ -179,7 +195,7 @@ try {
             $remote = Read-OptionalApi ('repos/' + $repo)
         }
         if ($null -eq $remote -or $remote.private -or $remote.full_name -ne $repo) { throw 'The target must be the public FrogRim/yehyang-studio repository.' }
-        $existing = Read-OptionalApi ('repos/' + $repo + '/releases/tags/' + $tag)
+        $existing = Find-Release $repo $tag
         if ($null -ne $existing -and -not $existing.draft) { throw 'This version is already published. Increase the version instead of replacing it.' }
         $remotes = (Invoke-Checked git @('remote')).Split([char]10)
         if ($remotes -contains 'origin') {
@@ -198,12 +214,15 @@ try {
         Write-Host (Invoke-Checked git @('-c','credential.helper=','-c','credential.helper=!gh auth git-credential','push','origin',('refs/tags/' + $tag)))
         if ($null -eq $existing) {
             Write-Host (Invoke-Checked gh @('release','create',$tag,'--repo',$repo,'--draft','--verify-tag','--title',('Yehyang Studio ' + $Version),'--notes-file',$notes))
+            $existing = Find-Release $repo $tag
         }
+        if ($null -eq $existing -or -not $existing.draft) { throw 'Cannot find the draft release after creation.' }
+        $releaseId = [string]$existing.id
         foreach ($path in $assets) {
             Write-Host (Invoke-Checked gh @('release','upload',$tag,$path,'--repo',$repo,'--clobber'))
         }
-        $uploaded = Read-OptionalApi ('repos/' + $repo + '/releases/tags/' + $tag)
-        if ($null -eq $uploaded -or -not $uploaded.draft) { throw 'Cannot verify the uploaded draft release.' }
+        $uploaded = Read-OptionalApi ('repos/' + $repo + '/releases/' + $releaseId)
+        if ($null -eq $uploaded -or -not $uploaded.draft -or [string]$uploaded.id -ne $releaseId -or $uploaded.tag_name -ne $tag) { throw 'Cannot verify the uploaded draft release.' }
         foreach ($path in $assets) {
             $file = Get-Item -LiteralPath $path
             $found = @($uploaded.assets | Where-Object { $_.name -eq $file.Name })

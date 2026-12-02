@@ -58,3 +58,24 @@ jobs:
             .work/ci/*.log
             .work/publication-tests/**/*.log
             .work/release-installer/**/*.log
+  publish_initial_release:
+    # Complete the already uploaded and locally tested v0.1.0 draft once.
+    # The script is a no-op after publication. New versions use Publish-GitHub.ps1.
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'FrogRim/yehyang-studio'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Publish the verified initial draft
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -B release/publish_initial.py

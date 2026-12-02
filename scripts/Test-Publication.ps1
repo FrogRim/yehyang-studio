@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param([string]$Work)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -90,12 +90,15 @@ try {
     Write-Text (Join-Path $root 'release/RELEASE_NOTES.md') 'First verified release.'
     $driver = Join-Path $root '.work/mock-publication.ps1'
     Write-Text $driver @'
-param([string]$Publisher, [string]$Root, [switch]$Published)
+param([string]$Publisher, [string]$Root, [switch]$Published, [switch]$ExistingDraft)
 $ErrorActionPreference = 'Stop'
 $global:realGit = (Get-Command git -CommandType Application | Select-Object -First 1).Source
 $global:mockRoot = $Root
 $global:mockPublished = [bool]$Published
-$global:mockState = @{ draftCreated=$false; published=$false; pushes=0; assets=@() }
+$global:mockState = @{ draftCreated=[bool]$ExistingDraft; published=$false; pushes=0; assets=@(); createCalls=0; listPages=@(); detailReads=0; tagLookups=0 }
+function Save-MockState {
+    [IO.File]::WriteAllText((Join-Path $global:mockRoot '.work/mock-state.json'), ($global:mockState | ConvertTo-Json -Depth 5))
+}
 function global:git {
     if ($args -contains 'push') { $global:mockState.pushes++; $global:LASTEXITCODE=0; return 'MOCK git push (no network)' }
     & $global:realGit @args
@@ -105,18 +108,38 @@ function global:gh {
     if ($args[0] -eq 'api' -and $args[1] -eq 'user') { return 'FrogRim' }
     if ($args[0] -eq 'api' -and $args[1] -eq 'repos/FrogRim/yehyang-studio') { return '{"full_name":"FrogRim/yehyang-studio","private":false}' }
     if ($args[0] -eq 'api' -and $args[1] -like '*/releases/tags/*') {
-        if ($global:mockPublished) { return '{"draft":false}' }
-        if (-not $global:mockState.draftCreated) { $global:LASTEXITCODE=1; return 'gh: Not Found (HTTP 404)' }
-        return (@{ draft=$true; assets=$global:mockState.assets } | ConvertTo-Json -Depth 5 -Compress)
+        $global:mockState.tagLookups++
+        Save-MockState
+        if ($global:mockPublished) { return '{"id":466493463,"tag_name":"v0.1.0","draft":false}' }
+        $global:LASTEXITCODE=1
+        return 'gh: Not Found (HTTP 404)'
     }
-    if ($args[0] -eq 'release' -and $args[1] -eq 'create') { $global:mockState.draftCreated=$true }
+    if ($args[0] -eq 'api' -and $args[1] -match '^repos/FrogRim/yehyang-studio/releases\?per_page=100&page=(\d+)$') {
+        $page = [int]$Matches[1]
+        $global:mockState.listPages += $page
+        Save-MockState
+        if ($page -eq 1) {
+            $rows = @(1..100 | ForEach-Object { @{ id=(1000+$_); tag_name=('v9.0.'+$_); draft=$false } })
+            return (ConvertTo-Json -InputObject $rows -Compress)
+        }
+        if ($page -eq 2 -and ($global:mockPublished -or $global:mockState.draftCreated)) {
+            return (ConvertTo-Json -InputObject @(@{id=466493463; tag_name='v0.1.0'; draft=(-not $global:mockPublished); assets=$global:mockState.assets}) -Depth 5 -Compress)
+        }
+        return '[]'
+    }
+    if ($args[0] -eq 'api' -and $args[1] -eq 'repos/FrogRim/yehyang-studio/releases/466493463') {
+        $global:mockState.detailReads++
+        Save-MockState
+        return (@{ id=466493463; tag_name='v0.1.0'; draft=(-not $global:mockPublished); assets=$global:mockState.assets } | ConvertTo-Json -Depth 5 -Compress)
+    }
+    if ($args[0] -eq 'release' -and $args[1] -eq 'create') { $global:mockState.draftCreated=$true; $global:mockState.createCalls++ }
     elseif ($args[0] -eq 'release' -and $args[1] -eq 'upload') {
         $file=Get-Item -LiteralPath $args[3]
         $global:mockState.assets += @{name=$file.Name; size=$file.Length; digest=('sha256:' + (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant())}
     }
     elseif ($args[0] -eq 'release' -and $args[1] -eq 'edit') { $global:mockState.published=$true }
     else { throw ('Unexpected mocked gh arguments: ' + ($args -join ' ')) }
-    [IO.File]::WriteAllText((Join-Path $global:mockRoot '.work/mock-state.json'), ($global:mockState | ConvertTo-Json -Depth 5))
+    Save-MockState
     return 'MOCK GitHub operation (no network)'
 }
 & $Publisher -ProjectRoot $Root
@@ -127,8 +150,15 @@ exit $LASTEXITCODE
     Write-Text (Join-Path $root '.work/initial-commit-and-mocked-publication.log') ($mockOutput -join "`n")
     if ($mockCode -ne 0) { $mockOutput | ForEach-Object { Write-Host $_ }; throw 'Mocked initial publication failed.' }
     $mockState = Get-Content -LiteralPath (Join-Path $root '.work/mock-state.json') -Raw | ConvertFrom-Json
-    if (-not $mockState.published -or $mockState.assets.Count -ne 4 -or $mockState.pushes -ne 2) { throw 'Unexpected mocked publication result.' }
+    if (-not $mockState.published -or $mockState.assets.Count -ne 4 -or $mockState.pushes -ne 2 -or $mockState.createCalls -ne 1 -or $mockState.detailReads -lt 1 -or $mockState.tagLookups -ne 0 -or $mockState.listPages -notcontains 2) { throw 'Unexpected mocked publication result.' }
     Write-Host 'PASS  Real initial commit and committed-file hash verification; GitHub writes mocked.'
+    $mockOutput = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $driver -Publisher (Join-Path $PSScriptRoot 'Publish-GitHub.ps1') -Root $root -ExistingDraft 2>&1
+    $mockCode = $LASTEXITCODE
+    Write-Text (Join-Path $root '.work/resume-hidden-draft-by-id.log') ($mockOutput -join "`n")
+    if ($mockCode -ne 0) { $mockOutput | ForEach-Object { Write-Host $_ }; throw 'Mocked draft resume failed.' }
+    $mockState = Get-Content -LiteralPath (Join-Path $root '.work/mock-state.json') -Raw | ConvertFrom-Json
+    if (-not $mockState.published -or $mockState.createCalls -ne 0 -or $mockState.detailReads -lt 1 -or $mockState.tagLookups -ne 0 -or $mockState.listPages -notcontains 2) { throw 'Draft resume created another release or did not verify the observed ID.' }
+    Write-Host 'PASS  Draft hidden from tag lookup resumes from release page 2 without creating another release.'
     $mockOutput = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $driver -Publisher (Join-Path $PSScriptRoot 'Publish-GitHub.ps1') -Root $root -Published 2>&1
     $mockCode = $LASTEXITCODE
     Write-Text (Join-Path $root '.work/reject-already-published.log') ($mockOutput -join "`n")

@@ -14,7 +14,7 @@ class LayerTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.work = Path(self.temp.name)
+        self.work = Path(self.temp.name).resolve()
 
     def apply(self, p, **op):
         layers.apply(p, op, 0)

@@ -160,7 +160,7 @@ class ManualServiceTest(unittest.TestCase):
     def setUpClass(cls):
         fixture = tempfile.TemporaryDirectory()
         cls.addClassCleanup(fixture.cleanup)
-        cls.media = Path(fixture.name)
+        cls.media = Path(fixture.name).resolve()
         cls.video = cls.media / "성가.mp4"
         cls.photo = cls.media / "주일.png"
         cls.music = cls.media / "반주.wav"
@@ -202,7 +202,7 @@ class ManualServiceTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.folder = Path(folder.name)
+        self.folder = Path(folder.name).resolve()
         self.session = self.folder / "작업"
         self.session.mkdir()
 

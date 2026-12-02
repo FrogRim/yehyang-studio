@@ -19,7 +19,7 @@ class NativeProjectTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.file = self.root / "주일 예배.fcproj"
         self.ffmpeg = shutil.which("ffmpeg") or str(
             Path(__file__).resolve().parents[1] / "vendor/ffmpeg/ffmpeg.exe"

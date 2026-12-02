@@ -23,7 +23,7 @@ class DesktopWorkflow(unittest.TestCase):
     def setUpClass(cls):
         cls.media_dir = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.media_dir.cleanup)
-        folder = Path(cls.media_dir.name)
+        folder = Path(cls.media_dir.name).resolve()
         cls.picture = folder / "주일 영상.mp4"
         ffmpeg = render._tool("ffmpeg")
         subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",
@@ -41,7 +41,7 @@ class DesktopWorkflow(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.folder = Path(folder.name)
+        self.folder = Path(folder.name).resolve()
         self.session = self.folder / "작업"
         self.session.mkdir()
 
