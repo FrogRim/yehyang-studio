@@ -11,6 +11,7 @@ from . import layers
 
 EPSILON = 1e-8
 TRANSITION_STYLES = ('fade', 'left', 'right', 'up', 'down', 'dot', 'mosaic', 'zoom')
+CUT_MUSIC_FADE = 2.0
 
 
 class EditError(ValueError):
@@ -292,7 +293,7 @@ def _ranges_with_offsets(ranges):
             at += end - start
 
 
-def _crop_aux(project, ranges, scene_ids=None):
+def _crop_aux(project, ranges, scene_ids=None, *, carry_music=False):
     layers.crop(project, ranges)
     ranges = list(_ranges_with_offsets(ranges))
     captions = []
@@ -323,6 +324,9 @@ def _crop_aux(project, ranges, scene_ids=None):
             right = min(original['at'] + original['duration'], end)
             if right - left <= EPSILON:
                 continue
+            if carry_music and 'fit_duration' in original:
+                music.append({**original, 'at': round(at + left - start, 9)})
+                break
             key = original['id'] if first else _new_id(original_music + music, 'music')
             piece = _slice(original, left - original['at'], right - left, key)
             piece['at'] = round(at + left - start, 9)
@@ -330,6 +334,8 @@ def _crop_aux(project, ranges, scene_ids=None):
             first = False
     project['captions'] = sorted(captions, key=lambda item: item['at'])
     project['music'] = music
+    if carry_music:
+        _end_music_with_picture(project, {item['id']: item['duration'] for item in original_music})
 
 
 def _crop(project, op, *, keep):
@@ -360,9 +366,9 @@ def _crop(project, op, *, keep):
             if source['left'] in ids and source['right'] in ids:
                 transitions.append({**source, 'left': ids[source['left']], 'right': ids[source['right']]})
         scene_ids.append(ids)
-    _crop_aux(project, ranges, scene_ids)
     project['clips'] = clips
     project['transitions'] = transitions
+    _crop_aux(project, ranges, scene_ids, carry_music=bool(rows))
     _fit_global_fades(project)
 
 
@@ -459,7 +465,7 @@ def _remove_clip(project, op, position):
     _prune_transitions(project)
     project['captions'] = [c for c in project['captions'] if c.get('scene_anchor') != clip['id']]
     if right - left > EPSILON:
-        _crop_aux(project, [(0.0, left), (right, whole)])
+        _crop_aux(project, [(0.0, left), (right, whole)], carry_music=True)
     _fit_global_fades(project)
 
 
@@ -588,6 +594,14 @@ def _refit_music(project):
                 item[key] = min(item.get(key, 0), length)
         retained.append(item)
     project['music'] = retained
+
+
+def _end_music_with_picture(project, lengths):
+    _refit_music(project)
+    for item in project['music']:
+        if ('fit_duration' in item and not item.get('fade_out')
+                and item['duration'] < lengths[item['id']] - EPSILON):
+            item['fade_out'] = min(CUT_MUSIC_FADE, item['duration'])
 
 
 def _set_fades(target, op, length):

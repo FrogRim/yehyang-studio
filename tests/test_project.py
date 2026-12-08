@@ -73,7 +73,7 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(restored['captions'], original['captions'])
 
     def test_middle_cut_ripples_all_tracks_preserving_source_and_fades(self):
-        orig = apply(empty_project(), [dict(clip('설교', 12), start=1), song(20, start=4),
+        orig = apply(empty_project(), [dict(clip('설교', 12), start=1), song(12, start=4, fit=False),
                                        {'op': 'music_fade', 'fade_in': 8, 'fade_out': 3},
                                        {'op': 'video_fade', 'clip': 1, 'fade_in': 7},
                                        caption(2, 9), caption(10, 12, '마무리')])
@@ -93,12 +93,31 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(nested['music'][0]['envelope']['offset'], 7)
         self.assertEqual(nested['music'][0]['start'], 11)
 
+    def test_cuts_keep_background_music_playing_and_end_it_with_the_picture(self):
+        orig = apply(empty_project(), [clip('설교', 12), song(20, start=4), song(5, at=8), song(2, at=4)])
+        edited = apply(orig, {'op': 'delete_range', 'start': 3, 'end': 7})
+        self.assertEqual([(m['at'], m['start'], m['duration'], m['fade_out']) for m in edited['music']],
+                         [(0, 4, 8, 2), (4, 0, 4, 0)])
+        self.assertTrue(all('fit_duration' in m and 'envelope' not in m for m in edited['music']))
+        self.assertEqual(duration(edited), 8)
+        head = apply(orig, {'op': 'delete_range', 'start': 0, 'end': 2})
+        self.assertEqual([(m['at'], m['start'], m['duration']) for m in head['music']],
+                         [(0, 4, 10), (6, 0, 4), (2, 0, 2)])
+        faded = apply(orig, [{'op': 'music_fade', 'music': 1, 'fade_out': 3},
+                             {'op': 'delete_range', 'start': 3, 'end': 7}])
+        self.assertEqual(faded['music'][0]['fade_out'], 3)
+
+    def test_audio_only_cut_still_removes_the_sound(self):
+        cut = apply(empty_project(), [song(12), {'op': 'delete_range', 'start': 3, 'end': 6}])
+        self.assertEqual([(m['at'], m['start'], m['duration']) for m in cut['music']], [(0, 0, 3), (3, 6, 6)])
+        self.assertEqual(duration(cut), 9)
+
     def test_trim_can_keep_or_remove_everything_but_never_changes_sources(self):
         original = apply(empty_project(), [clip('촬영본', 8), song(11), caption(3, 8),
                                            {'op': 'video_fade', 'fade_out': 4}])
         kept = apply(original, {'op': 'keep_range', 'start': 4, 'end': 6})
         self.assertEqual(kept['clips'][0]['start'], 4)
-        self.assertEqual(kept['music'][0]['start'], 4)
+        self.assertEqual((kept['music'][0]['start'], kept['music'][0]['duration']), (0, 2))
         self.assertEqual(kept['fade_out'], 2)
         self.assertEqual(duration(kept), 2)
         cleared = apply(original, {'op': 'delete_range', 'start': 0, 'end': 8})
@@ -126,7 +145,7 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual([(r['name'], r['at'], r['start']) for r in timeline(edited)], [('A.mp4', 0, 0), ('C.mp4', 5, 0)])
         self.assertEqual((duration(original), duration(edited)), (12, 9))
         self.assertEqual(edited['captions'][0]['at'], 6)
-        self.assertEqual(len(edited['music']), 2)
+        self.assertEqual([(m['at'], m['start'], m['duration']) for m in edited['music']], [(0, 0, 9)])
 
     def test_invalid_batch_does_not_leak_any_edits(self):
         original = apply(empty_project(), [clip('A', 4), clip('B', 6)])
