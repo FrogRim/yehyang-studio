@@ -233,6 +233,11 @@ namespace YehyangStudio
         private readonly Slider scrub;
         private readonly TextBox input;
         private readonly Canvas tracks;
+        private readonly ScrollViewer trackScroll;
+        private readonly ScrollBar timeScroll;
+        private readonly ColumnDefinition workColumn, chatColumn;
+        private readonly RowDefinition previewRow, timelineRow;
+        private readonly string layoutFile;
         private readonly int initialChatItems;
         private readonly DispatcherTimer tick, seekDelay, resizeDelay;
         private readonly SemaphoreSlim renderGate = new SemaphoreSlim(1, 1);
@@ -267,6 +272,17 @@ namespace YehyangStudio
             scrub = El<Slider>("Scrub");
             input = El<TextBox>("InputBox");
             tracks = El<Canvas>("Tracks");
+            trackScroll = El<ScrollViewer>("TrackScroll");
+            timeScroll = El<ScrollBar>("TimelineScroll");
+            workColumn = (ColumnDefinition)Window.FindName("WorkColumn");
+            chatColumn = (ColumnDefinition)Window.FindName("ChatColumn");
+            previewRow = (RowDefinition)Window.FindName("PreviewRow");
+            timelineRow = (RowDefinition)Window.FindName("TimelineRow");
+            string settings = Environment.GetEnvironmentVariable("CHURCH_SETTINGS");
+            if (string.IsNullOrEmpty(settings))
+                settings = FilePath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "YehyangStudio");
+            layoutFile = FilePath.Combine(settings, "layout.json");
+            RestoreLayout();
             initialChatItems = El<StackPanel>("ChatLog").Children.Count;
             tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
             tick.Tick += (s, e) => UpdatePlayback();
@@ -378,9 +394,36 @@ namespace YehyangStudio
             tracks.MouseLeftButtonDown += (s, e) =>
             {
                 if (!ready || duration <= 0 || tracks.ActualWidth <= 0) return;
-                UserSeek(duration * e.GetPosition(tracks).X / tracks.ActualWidth, false);
+                BeginRangeDrag(e.GetPosition(tracks).X);
                 e.Handled = true;
             };
+            tracks.MouseMove += (s, e) =>
+            {
+                double x = e.GetPosition(tracks).X;
+                if (rangeDrag != null) { MoveRangeDrag(x); e.Handled = true; }
+                else tracks.Cursor = RangeAnchorNear(x).HasValue ? Cursors.SizeWE : null;
+            };
+            tracks.MouseLeftButtonUp += (s, e) =>
+            {
+                if (rangeDrag == null) return;
+                MoveRangeDrag(e.GetPosition(tracks).X);
+                EndRangeDrag();
+                e.Handled = true;
+            };
+            tracks.LostMouseCapture += (s, e) => CancelRangeDrag();
+            El<Border>("TimelinePanel").PreviewMouseWheel += (s, e) => OnTimelineWheel(e);
+            timeScroll.ValueChanged += (s, e) => { if (!syncTimeScroll) ScrollTimeline(timeScroll.Value); };
+            El<Button>("ZoomInButton").Click += (s, e) => ZoomStep(ZoomButtonStep);
+            El<Button>("ZoomOutButton").Click += (s, e) => ZoomStep(1 / ZoomButtonStep);
+            El<Button>("ZoomFitButton").Click += (s, e) => FitTimeline();
+            El<Button>("MarkInButton").Click += (s, e) => MarkRange(true);
+            El<Button>("MarkOutButton").Click += (s, e) => MarkRange(false);
+            El<Button>("DeleteRangeButton").Click += async (s, e) => await DeleteRange();
+            El<GridSplitter>("ChatSplitter").DragCompleted += (s, e) => SaveLayout();
+            El<GridSplitter>("TimelineSplitter").DragStarted += (s, e) => UnlockTimelineHeight();
+            El<GridSplitter>("TimelineSplitter").DragCompleted += (s, e) => { ShareRows(); SaveLayout(); };
+            El<Grid>("TransportBar").SizeChanged += (s, e) => { if (e.WidthChanged) ArrangeTransport(); };
+            El<TextBlock>("Clock").SizeChanged += (s, e) => { if (e.WidthChanged) ArrangeTransport(); };
             player.MediaOpened += (s, e) =>
             {
                 if (closed || current == null) return;
@@ -413,6 +456,13 @@ namespace YehyangStudio
             { e.Handled = true; if (canRedo) await Work("redo", null, false); }
             else if (!inText && ctrl && e.Key == Key.Z) { e.Handled = true; if (canUndo) await Work("undo", null, false); }
             else if (!inText && e.Key == Key.Home && duration > 0) { e.Handled = true; UserSeek(0, false); }
+            else if (!inText && e.Key == Key.Delete && HasRange()) { e.Handled = true; await DeleteRange(); }
+            else if (!inText && e.Key == Key.Escape && trackDrag == null && effectPlacement == null && (rangeDrag != null || HasMark()))
+            {
+                e.Handled = true;
+                if (rangeDrag != null) tracks.ReleaseMouseCapture();
+                else ClearRange();
+            }
             else if (!inText && e.Key == Key.Delete && tracks.IsKeyboardFocusWithin && selected.Length > 0
                 && Keyboard.FocusedElement is Button && Equals(((Button)Keyboard.FocusedElement).Tag, selected))
             {
@@ -730,6 +780,7 @@ namespace YehyangStudio
                 var log = El<StackPanel>("ChatLog").Children;
                 if (log.Count > initialChatItems) log.RemoveRange(initialChatItems, log.Count - initialChatItems);
                 El<StackPanel>("Examples").Visibility = action == "new" ? Visibility.Visible : Visibility.Collapsed;
+                pixelsPerSecond = 0; viewStart = 0;
             }
             if (action == "new") { savedPath = ""; dirty = false; }
             else if (action == "save" || action == "open")
@@ -753,6 +804,7 @@ namespace YehyangStudio
                 player.Close(); player.Visibility = Visibility.Hidden;
                 El<Button>("ExitCandidate").Visibility = Visibility.Collapsed;
                 RemoveCandidates();
+                markIn = markOut = double.NaN;
                 DrawTracks();
                 if (duration > 0) Seek(position, false); else Notice("");
             }
@@ -909,7 +961,7 @@ namespace YehyangStudio
             // The last playable frame precedes the sequence's exclusive end.
             double target = Math.Min(position, Math.Max(0, duration-0.04));
             desired = target;
-            SetClock(); DrawHead();
+            SetClock(); DrawHead(); RevealPlayhead(false);
             bool wasCandidate = candidateMode;
             candidateMode = false;
             El<Button>("ExitCandidate").Visibility = Visibility.Collapsed;
@@ -1003,7 +1055,7 @@ namespace YehyangStudio
             if (!candidateMode)
             {
                 position = Clamp(current.Start + offset);
-                SetClock(); DrawHead();
+                SetClock(); DrawHead(); RevealPlayhead(true);
             }
             else El<TextBlock>("Clock").Text = Values.Time(offset) + " / " + Values.Time(current.End-current.Start);
             if (offset >= current.End-current.Start) EndPart();
@@ -1064,6 +1116,11 @@ namespace YehyangStudio
             El<Button>("PlayButton").IsEnabled = editable && duration > 0;
             El<Button>("SplitButton").IsEnabled = editable && !candidateMode && scenes.Any()
                 && position > 0.001 && position < duration-0.001;
+            bool marking = editable && !candidateMode && duration > 0;
+            El<Button>("MarkInButton").IsEnabled = marking;
+            El<Button>("MarkOutButton").IsEnabled = marking;
+            El<Button>("DeleteRangeButton").IsEnabled = marking && HasRange();
+            UpdateZoomButtons();
             El<Button>("UndoButton").IsEnabled = editable && canUndo;
             El<Button>("SendButton").IsEnabled = editable && !string.IsNullOrWhiteSpace(input.Text);
             if (candidatePanel != null) candidatePanel.IsEnabled = editable;
@@ -1078,6 +1135,13 @@ namespace YehyangStudio
         private Polygon headFlag;
         private readonly Dictionary<string, ImageSource> thumbnails = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
         private TrackDrag trackDrag;
+        private const double MaxPixelsPerSecond = 300, ZoomButtonStep = 1.5, MinRangeSeconds = .04, SnapPixels = 7, EdgeReach = 6;
+        private double pixelsPerSecond, viewStart, markIn = double.NaN, markOut = double.NaN;
+        private bool syncTimeScroll;
+        private RangeDrag rangeDrag;
+        private Rectangle rangeShade;
+        private Line markInLine, markOutLine;
+        private Border rangeTag;
 
         private sealed class TrackLane
         {
@@ -1108,6 +1172,13 @@ namespace YehyangStudio
             public Data Operation;
             public double At, End;
             public string Label;
+        }
+
+        private sealed class RangeDrag
+        {
+            public double Anchor, DownX, OldIn, OldOut;
+            public bool Moving;
+            public List<double> Guides;
         }
 
         private static double TrackStart(Data item) { return Values.Num(item, "at", 0); }
@@ -1146,12 +1217,16 @@ namespace YehyangStudio
         {
             if (closed || tracks == null || tracks.ActualWidth < 1 || trackDrag != null) return;
             double width = tracks.ActualWidth;
+            ClampView();
+            var focus = Keyboard.FocusedElement as Button;
+            object focusItem = focus != null && tracks.IsKeyboardFocusWithin ? focus.DataContext : null;
             var lanes = TimelineLanes();
             tracks.Children.Clear();
             El<StackPanel>("TrackLabels").Children.Clear();
             tracks.Height = RulerHeight + LaneHeight * lanes.Count + 1;
             DrawRuler(width);
             for (int i = 0; i < lanes.Count; i++) DrawLane(width, i, lanes[i]);
+            DrawRange();
             playhead = new Line { Y1 = 9, Y2 = tracks.Height, Stroke = Theme("Accent"), StrokeThickness = 1.5,
                 IsHitTestVisible = false, SnapsToDevicePixels = true };
             headFlag = new Polygon { Fill = Theme("Accent"), IsHitTestVisible = false,
@@ -1159,22 +1234,28 @@ namespace YehyangStudio
             Panel.SetZIndex(playhead,6); Panel.SetZIndex(headFlag,7);
             tracks.Children.Add(playhead); tracks.Children.Add(headFlag);
             DrawHead();
+            UpdateTimeScroll();
+            var restored = focusItem == null ? null
+                : tracks.Children.OfType<Button>().FirstOrDefault(b => ReferenceEquals(b.DataContext, focusItem));
+            if (restored != null) restored.Focus();
             El<TextBlock>("TrackCount").Text = "장면 " + scenes.Count + "개";
         }
 
         private void DrawRuler(double width)
         {
             if (duration <= 0) return;
-            double target = duration / Math.Max(1, Math.Floor(width / 86));
+            double scale = TimeScale();
+            double target = width / scale / Math.Max(1, Math.Floor(width / 86));
             var steps = new double[] { .1, .2, .5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400 };
             double major = steps.FirstOrDefault(s => s >= target);
             if (major == 0) major = 3600 * Math.Ceiling(target / 3600);
-            double minor = major / (major * width / duration >= 95 ? 5 : 2);
-            double right = -1;
+            double minor = major / (major * scale >= 95 ? 5 : 2);
+            double right = -1, last = Math.Min(duration, XToTime(width));
             int subdivisions = (int)Math.Round(major / minor);
-            for (int i = 0; i * minor <= duration + .00001; i++)
+            for (long i = (long)Math.Floor(viewStart / minor); i * minor <= last + .00001; i++)
             {
-                double at = i * minor, x = Math.Min(width - 1, Math.Round(at * width / duration));
+                double at = i * minor, x = Math.Min(width - 1, Math.Round(TimeToX(at)));
+                if (x < 0) continue;
                 bool numbered = i % subdivisions == 0;
                 AddTrackLine(x, numbered ? 18 : 21, x, RulerHeight, "LineStrong", 0);
                 if (!numbered || x < right) continue;
@@ -1214,12 +1295,13 @@ namespace YehyangStudio
                 BorderThickness = new Thickness(0,0,0,1), Child = caption });
             AddTrackLine(0,top,width,top,"Line",0);
             if (duration <= 0) return;
+            double scale = TimeScale(), first = viewStart, last = XToTime(width);
             for (int i = 0; i < lane.Items.Count; i++)
             {
                 Data item = lane.Items[i];
                 double at = TrackStart(item), end = TrackEnd(item);
-                if (end <= at) continue;
-                double itemWidth = Math.Max(1,(end-at) * width / duration - 1);
+                if (end <= at || end < first || at > last) continue;
+                double itemWidth = Math.Max(1,(end-at) * scale - 1);
                 string id = Values.Str(item,"id"), shortName = TrackName(lane,item);
                 bool chosen = lane.Kind == "scene" && id.Length > 0 && selected == id;
                 string detail = shortName + "   " + TimeDetail(at) + " – " + TimeDetail(end);
@@ -1231,11 +1313,11 @@ namespace YehyangStudio
                 AutomationProperties.SetName(piece,lane.Name + " " + detail);
                 int index = lane.Kind == "caption" ? captions.IndexOf(item) : i;
                 BindTrackPiece(piece,lane,item,index,top+2);
-                Canvas.SetLeft(piece,at*width/duration); Canvas.SetTop(piece,top+2); Panel.SetZIndex(piece,2);
+                Canvas.SetLeft(piece,TimeToX(at)); Canvas.SetTop(piece,top+2); Panel.SetZIndex(piece,2);
                 tracks.Children.Add(piece);
                 // A diagonal is drawn only across an actual transition overlap.
                 if (lane.Kind == "scene" && i > 0 && TrackEnd(lane.Items[i-1]) > at)
-                    AddTrackLine(at*width/duration,top+LaneHeight-4,Math.Min(end,TrackEnd(lane.Items[i-1]))*width/duration,top+3,"VideoEdge",3);
+                    AddTrackLine(TimeToX(at),top+LaneHeight-4,TimeToX(Math.Min(end,TrackEnd(lane.Items[i-1]))),top+3,"VideoEdge",3);
             }
         }
 
@@ -1308,10 +1390,11 @@ namespace YehyangStudio
         private void DrawHead()
         {
             if (playhead == null) return;
-            bool show = duration > 0 && tracks.ActualWidth > 1;
+            double width = tracks.ActualWidth, x = TimeToX(position);
+            bool show = duration > 0 && width > 1 && x >= -.75 && x <= width + .75;
             playhead.Visibility = headFlag.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (!show) return;
-            double x = Math.Max(.75,Math.Min(tracks.ActualWidth-.75,position/duration*tracks.ActualWidth));
+            x = Math.Max(.75,Math.Min(width-.75,x));
             playhead.X1 = x; playhead.X2 = x;
             Canvas.SetLeft(headFlag,x-5); Canvas.SetTop(headFlag,0);
         }
@@ -1333,6 +1416,7 @@ namespace YehyangStudio
             string id = lane.Kind == "scene" ? Values.Str(item,"id") : "";
             bool changed = selected != id;
             selected = id;
+            ClearRange();
             if (changed)
             {
                 DrawTracks();
@@ -1403,13 +1487,7 @@ namespace YehyangStudio
         {
             PauseHere();
             drag.Moving = true;
-            drag.Guides = new List<double> { 0, position, duration };
-            foreach (var lane in TimelineLanes())
-                foreach (var other in lane.Items)
-                    if (!ReferenceEquals(drag.Item,other))
-                    {
-                        drag.Guides.Add(TrackStart(other)); drag.Guides.Add(TrackEnd(other));
-                    }
+            drag.Guides = TimelineGuides(drag.Item);
             drag.Ghost = new Border { Height = LaneHeight - 5, BorderBrush = Theme("Accent"), BorderThickness = new Thickness(2),
                 IsHitTestVisible = false, Background = Brushes.Transparent };
             drag.Tip = new TextBlock { Foreground = Theme("AccentInk"), Background = Theme("Accent"),
@@ -1430,7 +1508,7 @@ namespace YehyangStudio
 
         private double SnapShift(TrackDrag drag, params double[] edges)
         {
-            double distance = 7 * duration / Math.Max(1,tracks.ActualWidth), shift = 0;
+            double distance = SnapPixels / TimeScale(), shift = 0;
             foreach (double anchor in drag.Guides)
                 foreach (double edge in edges)
                 {
@@ -1444,12 +1522,12 @@ namespace YehyangStudio
 
         private TrackEdit PlanTrackEdit(TrackDrag drag, double pointerX)
         {
-            double width = Math.Max(1,tracks.ActualWidth), delta = (pointerX - drag.DownX) * duration / width;
+            double delta = (pointerX - drag.DownX) / TimeScale(), pointer = XToTime(pointerX);
             string kind = drag.Lane.Kind, id = Values.Str(drag.Item,"id");
             if (kind == "scene" && drag.Edge == "body")
             {
                 var others = scenes.Where(s => !ReferenceEquals(s,drag.Item)).ToList();
-                int slot = others.Count(s => (TrackStart(s) + TrackEnd(s)) / 2 <= pointerX * duration / width);
+                int slot = others.Count(s => (TrackStart(s) + TrackEnd(s)) / 2 <= pointer);
                 double edge = slot < others.Count ? TrackStart(others[slot]) : (others.Count == 0 ? 0 : TrackEnd(others[others.Count-1]));
                 return new TrackEdit { At = edge, End = edge, Label = (slot+1) + "번째 장면",
                     Operation = slot == drag.Index ? null : Values.Fields("op","move_clip","clip",id,"to",slot+1) };
@@ -1493,14 +1571,358 @@ namespace YehyangStudio
 
         private void DrawDragHint(TrackDrag drag, TrackEdit edit)
         {
-            double scale = tracks.ActualWidth / duration;
-            double left = Math.Min(tracks.ActualWidth-2,Math.Max(0,edit.At*scale));
+            double width = tracks.ActualWidth, left = Math.Min(width-2,TimeToX(edit.At));
             Canvas.SetLeft(drag.Ghost,left); Canvas.SetTop(drag.Ghost,drag.Top);
-            drag.Ghost.Width = Math.Max(2,(edit.End-edit.At)*scale);
+            drag.Ghost.Width = Math.Max(2,(edit.End-edit.At)*TimeScale());
             drag.Tip.Text = edit.Label;
             drag.Tip.Measure(new Size(double.PositiveInfinity, RulerHeight));
-            Canvas.SetLeft(drag.Tip,Math.Max(0,Math.Min(tracks.ActualWidth-drag.Tip.DesiredSize.Width,left)));
+            Canvas.SetLeft(drag.Tip,Math.Max(0,Math.Min(width-drag.Tip.DesiredSize.Width,left)));
             Canvas.SetTop(drag.Tip,0);
+        }
+
+        private List<double> TimelineGuides(Data except)
+        {
+            var guides = new List<double> { 0, position, duration };
+            foreach (var lane in TimelineLanes())
+                foreach (var other in lane.Items)
+                    if (!ReferenceEquals(except,other))
+                    {
+                        guides.Add(TrackStart(other)); guides.Add(TrackEnd(other));
+                    }
+            return guides;
+        }
+
+        private double FitScale() { return duration > 0 ? Math.Max(1, tracks.ActualWidth) / duration : 1; }
+        private double TimeScale() { return Math.Max(FitScale(), pixelsPerSecond); }
+        private bool Zoomed() { return duration > 0 && pixelsPerSecond > FitScale() * 1.001; }
+        private double VisibleSeconds() { return Math.Max(1, tracks.ActualWidth) / TimeScale(); }
+        private double TimeToX(double at) { return (at - viewStart) * TimeScale(); }
+        private double XToTime(double x) { return viewStart + x / TimeScale(); }
+
+        private void ClampView()
+        {
+            viewStart = Zoomed() ? Math.Max(0, Math.Min(viewStart, duration - VisibleSeconds())) : 0;
+        }
+
+        private void UpdateTimeScroll()
+        {
+            double visible = VisibleSeconds();
+            syncTimeScroll = true;
+            try
+            {
+                timeScroll.Maximum = Zoomed() ? Math.Max(0, duration - visible) : 0;
+                timeScroll.ViewportSize = visible;
+                timeScroll.LargeChange = visible * .9;
+                timeScroll.SmallChange = visible / 10;
+                timeScroll.Value = viewStart;
+            }
+            finally { syncTimeScroll = false; }
+            timeScroll.IsEnabled = timeScroll.Maximum > 0;
+            UpdateZoomButtons();
+        }
+
+        private void UpdateZoomButtons()
+        {
+            bool media = duration > 0 && tracks.ActualWidth >= 1;
+            El<Button>("ZoomInButton").IsEnabled = media && TimeScale() < Math.Max(FitScale(), MaxPixelsPerSecond) * .999;
+            El<Button>("ZoomOutButton").IsEnabled = media && Zoomed();
+            El<Button>("ZoomFitButton").IsEnabled = media && Zoomed();
+        }
+
+        private void ZoomAt(double factor, double anchorX)
+        {
+            if (duration <= 0 || tracks.ActualWidth < 1 || trackDrag != null || rangeDrag != null) return;
+            double anchor = XToTime(anchorX), fit = FitScale();
+            double scale = Math.Min(Math.Max(fit, MaxPixelsPerSecond), TimeScale() * factor);
+            pixelsPerSecond = scale > fit * 1.001 ? scale : 0;
+            viewStart = anchor - anchorX / TimeScale();
+            DrawTracks();
+        }
+
+        private void ZoomStep(double factor)
+        {
+            double x = TimeToX(position);
+            ZoomAt(factor, x >= 0 && x <= tracks.ActualWidth ? x : tracks.ActualWidth / 2);
+        }
+
+        private void FitTimeline()
+        {
+            if (trackDrag != null || rangeDrag != null) return;
+            pixelsPerSecond = 0; viewStart = 0;
+            DrawTracks();
+        }
+
+        private void ScrollTimeline(double start)
+        {
+            if (!Zoomed() || trackDrag != null || rangeDrag != null) return;
+            double before = viewStart;
+            viewStart = start;
+            ClampView();
+            if (Math.Abs(viewStart - before) > 1e-9) DrawTracks();
+        }
+
+        private void OnTimelineWheel(MouseWheelEventArgs e)
+        {
+            if (duration <= 0) return;
+            if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            {
+                e.Handled = true;
+                ZoomAt(Math.Pow(1.25, e.Delta / 120.0), Math.Max(0, Math.Min(tracks.ActualWidth, e.GetPosition(tracks).X)));
+            }
+            else if (Zoomed() && ((Keyboard.Modifiers & ModifierKeys.Shift) != 0 || trackScroll.ScrollableHeight < 1))
+            {
+                e.Handled = true;
+                ScrollTimeline(viewStart - e.Delta / 120.0 * VisibleSeconds() / 8);
+            }
+        }
+
+        private void RevealPlayhead(bool playback)
+        {
+            if (!Zoomed() || trackDrag != null || rangeDrag != null) return;
+            double visible = VisibleSeconds();
+            if (position >= viewStart && position <= viewStart + visible * (playback ? .95 : 1)) return;
+            double before = viewStart;
+            viewStart = position - visible * (playback ? .05 : .5);
+            ClampView();
+            if (Math.Abs(viewStart - before) > 1e-9) DrawTracks();
+        }
+
+        private bool HasMark() { return !double.IsNaN(markIn) || !double.IsNaN(markOut); }
+        private bool HasRange() { return !double.IsNaN(markIn) && !double.IsNaN(markOut) && markOut - markIn >= MinRangeSeconds; }
+
+        private double PlayheadTime()
+        {
+            return playing && hasFrame && current != null && !candidateMode ? Clamp(current.Start + player.Position.TotalSeconds) : position;
+        }
+
+        private void MarkRange(bool start)
+        {
+            if (!ready || duration <= 0 || candidateMode) return;
+            double at = RoundTime(PlayheadTime());
+            if (start)
+            {
+                markIn = at;
+                if (!double.IsNaN(markOut) && markOut - markIn < MinRangeSeconds) markOut = double.NaN;
+            }
+            else
+            {
+                markOut = at;
+                if (!double.IsNaN(markIn) && markOut - markIn < MinRangeSeconds) markIn = double.NaN;
+            }
+            PlaceRange(); UpdateButtons(); ShowRangeStatus();
+        }
+
+        private void ClearRange()
+        {
+            if (!HasMark()) return;
+            markIn = markOut = double.NaN;
+            PlaceRange(); UpdateButtons();
+            Status("구간 선택을 풀었습니다.");
+        }
+
+        private static string SecondsText(double span)
+        {
+            return span.ToString("0.##", CultureInfo.InvariantCulture);
+        }
+
+        private void ShowRangeStatus()
+        {
+            if (HasRange())
+                Status("지울 구간: " + TimeDetail(markIn) + " – " + TimeDetail(markOut) + " (" + SecondsText(markOut - markIn)
+                    + "초). [구간 삭제]나 Delete 키로 지웁니다. Esc 키를 누르면 선택을 풉니다.");
+            else if (!double.IsNaN(markIn))
+                Status("구간 시작: " + TimeDetail(markIn) + ". 끝 위치로 이동한 뒤 [여기까지]를 누르세요.");
+            else if (!double.IsNaN(markOut))
+                Status("구간 끝: " + TimeDetail(markOut) + ". 시작 위치로 이동한 뒤 [여기부터]를 누르세요.");
+        }
+
+        private async Task DeleteRange()
+        {
+            if (busy || !ready || candidateMode || !HasRange()) return;
+            double start = Math.Max(0, RoundTime(markIn)), end = Math.Min(duration, RoundTime(markOut));
+            PauseHere();
+            position = start; SetClock(); DrawHead();
+            var result = await Work("edit", Values.Fields("operations",
+                new[] { Values.Fields("op", "delete_range", "start", start, "end", end) },
+                "revision", revision, "position", start), false);
+            if (closed) return;
+            if (result == null) { if (duration > 0) Seek(position, false); return; }
+            Status("선택한 구간 " + SecondsText(end - start) + "초를 지웠습니다. 되돌리려면 [되돌리기]를 누르세요.");
+        }
+
+        private double SnapTime(double at, List<double> guides)
+        {
+            double reach = SnapPixels / TimeScale(), snapped = at;
+            foreach (double guide in guides)
+                if (Math.Abs(guide - at) < reach) { reach = Math.Abs(guide - at); snapped = guide; }
+            return snapped;
+        }
+
+        private double? RangeAnchorNear(double x)
+        {
+            bool hasIn = !double.IsNaN(markIn), hasOut = !double.IsNaN(markOut);
+            if (hasIn && Math.Abs(x - TimeToX(markIn)) <= EdgeReach) return hasOut ? markOut : markIn;
+            if (hasOut && Math.Abs(x - TimeToX(markOut)) <= EdgeReach) return hasIn ? markIn : markOut;
+            return null;
+        }
+
+        private void BeginRangeDrag(double x)
+        {
+            if (trackDrag != null || rangeDrag != null) return;
+            double at = Clamp(XToTime(x));
+            double? edge = RangeAnchorNear(x);
+            var guides = TimelineGuides(null);
+            tracks.Focus();
+            UserSeek(at, false);
+            if (!tracks.CaptureMouse()) return;
+            rangeDrag = new RangeDrag { DownX = x, OldIn = markIn, OldOut = markOut, Guides = guides,
+                Anchor = edge.HasValue ? edge.Value : SnapTime(at, guides) };
+        }
+
+        private void MoveRangeDrag(double x)
+        {
+            var drag = rangeDrag;
+            if (drag == null) return;
+            if (!drag.Moving && Math.Abs(x - drag.DownX) < SystemParameters.MinimumHorizontalDragDistance) return;
+            drag.Moving = true;
+            double at = SnapTime(Clamp(XToTime(x)), drag.Guides);
+            markIn = Math.Min(drag.Anchor, at); markOut = Math.Max(drag.Anchor, at);
+            PlaceRange();
+        }
+
+        private void EndRangeDrag()
+        {
+            var drag = rangeDrag;
+            if (drag == null) return;
+            rangeDrag = null;
+            tracks.ReleaseMouseCapture();
+            if (!drag.Moving) return;
+            if (!HasRange()) { markIn = drag.OldIn; markOut = drag.OldOut; PlaceRange(); }
+            UpdateButtons(); ShowRangeStatus();
+        }
+
+        private void CancelRangeDrag()
+        {
+            var drag = rangeDrag;
+            if (drag == null) return;
+            rangeDrag = null;
+            markIn = drag.OldIn; markOut = drag.OldOut;
+            PlaceRange(); UpdateButtons();
+        }
+
+        private void DrawRange()
+        {
+            rangeShade = new Rectangle { Fill = Theme("Accent"), Opacity = .16, IsHitTestVisible = false };
+            markInLine = RangeEdge(); markOutLine = RangeEdge();
+            rangeTag = new Border { Background = Theme("Accent"), Padding = new Thickness(4,1,4,1), IsHitTestVisible = false,
+                Child = new TextBlock { Foreground = Theme("AccentInk"), FontSize = 11, FontWeight = FontWeights.SemiBold } };
+            Panel.SetZIndex(rangeShade,4); Panel.SetZIndex(rangeTag,5);
+            tracks.Children.Add(rangeShade); tracks.Children.Add(markInLine); tracks.Children.Add(markOutLine); tracks.Children.Add(rangeTag);
+            PlaceRange();
+        }
+
+        private Line RangeEdge()
+        {
+            var edge = new Line { Stroke = Theme("Accent"), StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 3, 2 },
+                IsHitTestVisible = false, SnapsToDevicePixels = true };
+            Panel.SetZIndex(edge,5);
+            return edge;
+        }
+
+        private void PlaceRange()
+        {
+            if (rangeShade == null) return;
+            bool hasIn = !double.IsNaN(markIn), hasOut = !double.IsNaN(markOut);
+            double left = hasIn ? TimeToX(markIn) : 0, right = hasOut ? TimeToX(markOut) : 0;
+            rangeShade.Visibility = hasIn && hasOut ? Visibility.Visible : Visibility.Collapsed;
+            if (hasIn && hasOut)
+            {
+                Canvas.SetLeft(rangeShade,left); Canvas.SetTop(rangeShade,0);
+                rangeShade.Width = Math.Max(0,right-left); rangeShade.Height = tracks.Height;
+            }
+            PlaceEdge(markInLine,hasIn,left); PlaceEdge(markOutLine,hasOut,right);
+            rangeTag.Visibility = hasIn || hasOut ? Visibility.Visible : Visibility.Collapsed;
+            if (!hasIn && !hasOut) return;
+            ((TextBlock)rangeTag.Child).Text = hasIn && hasOut
+                ? TimeDetail(markIn) + " – " + TimeDetail(markOut) + "  (" + SecondsText(markOut - markIn) + "초)"
+                : hasIn ? "시작 " + TimeDetail(markIn) : "끝 " + TimeDetail(markOut);
+            rangeTag.Measure(new Size(double.PositiveInfinity, RulerHeight));
+            double at = hasIn ? left + 2 : right - rangeTag.DesiredSize.Width - 2;
+            Canvas.SetLeft(rangeTag,Math.Max(0,Math.Min(tracks.ActualWidth-rangeTag.DesiredSize.Width,at)));
+            Canvas.SetTop(rangeTag,0);
+        }
+
+        private void PlaceEdge(Line edge, bool shown, double x)
+        {
+            edge.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            edge.X1 = x; edge.X2 = x; edge.Y1 = 0; edge.Y2 = tracks.Height;
+        }
+
+        private void ArrangeTransport()
+        {
+            var tools = El<StackPanel>("EditTools");
+            double need = NaturalWidth(El<StackPanel>("TransportControls")) + NaturalWidth(tools);
+            bool wrap = need > El<Grid>("TransportBar").ActualWidth + .5;
+            if ((Grid.GetRow(tools) == 1) == wrap) return;
+            Grid.SetRow(tools, wrap ? 1 : 0); Grid.SetColumn(tools, wrap ? 0 : 1); Grid.SetColumnSpan(tools, wrap ? 2 : 1);
+            tools.Margin = new Thickness(0, wrap ? 4 : 0, 0, 0);
+        }
+
+        private static double NaturalWidth(Panel panel)
+        {
+            return panel.Children.OfType<FrameworkElement>().Sum(child => child.DesiredSize.Width);
+        }
+
+        private void RestoreLayout()
+        {
+            if (!File.Exists(layoutFile)) return;
+            Data saved;
+            try { saved = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(layoutFile, Encoding.UTF8)) as Data; }
+            catch (IOException) { return; }
+            catch (UnauthorizedAccessException) { return; }
+            catch (ArgumentException) { return; }
+            catch (InvalidOperationException) { return; }
+            double chat = Values.Num(saved, "chatShare", double.NaN), timeline = Values.Num(saved, "timelineShare", double.NaN);
+            if (chat >= .1 && chat <= .7)
+            {
+                workColumn.Width = new GridLength(1 - chat, GridUnitType.Star);
+                chatColumn.Width = new GridLength(chat, GridUnitType.Star);
+            }
+            if (timeline >= .1 && timeline <= .8)
+            {
+                previewRow.Height = new GridLength(1 - timeline, GridUnitType.Star);
+                timelineRow.Height = new GridLength(timeline, GridUnitType.Star);
+                trackScroll.MaxHeight = double.PositiveInfinity;
+            }
+        }
+
+        private void UnlockTimelineHeight()
+        {
+            if (timelineRow.Height.IsAuto) timelineRow.Height = new GridLength(timelineRow.ActualHeight);
+            trackScroll.MaxHeight = double.PositiveInfinity;
+        }
+
+        private void ShareRows()
+        {
+            Window.UpdateLayout();
+            previewRow.Height = new GridLength(previewRow.ActualHeight, GridUnitType.Star);
+            timelineRow.Height = new GridLength(timelineRow.ActualHeight, GridUnitType.Star);
+        }
+
+        private void SaveLayout()
+        {
+            double work = workColumn.Width.Value, chat = chatColumn.Width.Value;
+            double preview = previewRow.Height.Value, timeline = timelineRow.Height.Value;
+            var layout = Values.Fields("chatShare", chat / (work + chat));
+            if (timelineRow.Height.IsStar) layout["timelineShare"] = timeline / (preview + timeline);
+            string json = new JavaScriptSerializer().Serialize(layout);
+            try
+            {
+                Directory.CreateDirectory(FilePath.GetDirectoryName(layoutFile));
+                File.WriteAllText(layoutFile, json, new UTF8Encoding(false));
+            }
+            catch (IOException ex) { Status("화면 배치를 저장하지 못했습니다. " + ex.Message); }
+            catch (UnauthorizedAccessException ex) { Status("화면 배치를 저장하지 못했습니다. " + ex.Message); }
         }
     }
 }
