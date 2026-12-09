@@ -6,11 +6,13 @@
 
 합성 영상으로 편집 요청, 자막과 미리보기를 확인한 실제 프로그램 화면입니다.
 
-첫 설치에서 AI 모델을 내려받습니다. 설치 후에는 Qwen과 Whisper가 PC에서 실행됩니다. 영상과 채팅을 클라우드 AI에 보내지 않으며, API 키와 Ollama를 따로 설정할 필요가 없습니다.
+첫 설치에서 AI 모델을 내려받습니다. 설치 후에는 Qwen과 Whisper가 PC에서 실행됩니다. Ollama를 따로 설치할 필요가 없습니다.
+
+채팅을 인터넷 AI(OpenAI GPT 또는 Google Gemini)로 처리하려면 파일 메뉴의 **인터넷 AI 설정**에서 회사를 고르고 그 회사의 API 키를 넣습니다. 키를 저장하면 채팅 요청 글(최근 요청 일부 포함), 장면·음악·자막 수, 재생 위치, 선택 중인 장면 번호가 고른 회사로 전송됩니다. 영상·사진·음악 파일과 파일 위치는 보내지 않습니다. 키가 없으면 채팅도 PC에서 처리합니다.
 
 ## 설치
 
-공개 릴리스가 등록되면 [Releases](https://github.com/FrogRim/yehyang-studio/releases)에서 `YehyangStudio-Setup-0.1.0.exe`를 받습니다.
+[Releases](https://github.com/FrogRim/yehyang-studio/releases)에서 최신 설치 파일(`YehyangStudio-Setup-버전.exe`)을 받습니다.
 
 1. 설치 파일을 실행합니다.
 2. 설치를 눌러 편집기와 모델을 받습니다.
