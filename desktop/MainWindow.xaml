@@ -204,7 +204,7 @@
           <Grid Grid.Column="1" Background="{StaticResource WindowBase}">
             <Grid.RowDefinitions><RowDefinition Height="43"/><RowDefinition Height="*" MinHeight="78"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <Grid Margin="13,0,13,0"><TextBlock Style="{StaticResource SectionTitle}" Text="미리보기"/>
-              <Button x:Name="ImportButton" Style="{StaticResource SmallButton}" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="영상, 사진, 음악 추가" a:AutomationProperties.Name="자료 추가"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource Glyph}" Width="12" Height="12" Data="{StaticResource IconAdd}" Margin="0,0,6,0"/><TextBlock Text="자료 추가"/></StackPanel></Button>
+              <Button x:Name="ImportButton" Style="{StaticResource SmallButton}" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="현재 위치에 영상, 사진, 음악을 넣습니다" a:AutomationProperties.Name="자료 추가"><StackPanel Orientation="Horizontal"><Path Style="{StaticResource Glyph}" Width="12" Height="12" Data="{StaticResource IconAdd}" Margin="0,0,6,0"/><TextBlock Text="자료 추가"/></StackPanel></Button>
             </Grid>
             <Border Grid.Row="1" Margin="11,0" Background="{StaticResource Monitor}" BorderBrush="{StaticResource Line}" BorderThickness="1" ClipToBounds="True">
               <Grid x:Name="Viewer" ClipToBounds="True">

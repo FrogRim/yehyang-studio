@@ -17,6 +17,9 @@ def caption(start, end, words='함께 노래해요'):
     return {'op': 'add_caption', 'at': start, 'end': end, 'text': words}
 
 
+PHOTO = {'op': 'add_clip', 'kind': 'image', 'path': 'C:/교회 영상/환영.png', 'duration': 5}
+
+
 class ProjectTest(unittest.TestCase):
     def test_new_projects_are_separate_and_roundtrip_without_io(self):
         original = empty_project()
@@ -146,6 +149,44 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(edited['music'][0]['duration'], 10)
         inserted = apply(edited, dict(clip('도입', 2), index=1))
         self.assertEqual(inserted['captions'][0]['at'], 3)
+
+    def test_picture_added_at_the_playhead_splits_the_scene_and_moves_what_follows(self):
+        original = apply(empty_project(), [
+            clip('설교', 10), clip('찬양', 6), song(40), song(3, at=12, fit=False),
+            caption(2, 3), caption(12, 13, '찬양'),
+            {'op': 'set_title', 'text': '주일 예배', 'at': 1, 'end': 6},
+            {'op': 'set_title', 'text': '찬양', 'at': 11, 'end': 13},
+            {'op': 'set_effect', 'kind': 'light', 'at': 0, 'end': 16}])
+        edited = apply(original, dict(PHOTO, at=4.37))
+        self.assertEqual([(r['name'], r['at'], r['end'], r['start']) for r in timeline(edited)],
+                         [('설교.mp4', 0, 4.37, 0), ('환영.png', 4.37, 9.37, 0),
+                          ('설교.mp4', 9.37, 15, 4.37), ('찬양.mp4', 15, 21, 0)])
+        self.assertEqual([(m['at'], m['duration']) for m in edited['music']], [(0, 21), (17, 3)])
+        self.assertEqual([(c['at'], c['end']) for c in edited['captions']], [(2, 3), (17, 18)])
+        self.assertEqual([(t['at'], t['end']) for t in edited['titles'] + edited['effects']],
+                         [(1, 11), (16, 18), (0, 21)])
+
+    def test_picture_added_at_a_cut_or_within_a_frame_of_it_makes_no_new_scene(self):
+        cut = apply(empty_project(), [clip('설교', 10), {'op': 'split', 'at': 4.37}])
+        for at in (4.37, 4.39, 4.35):
+            with self.subTest(at=at):
+                self.assertEqual([(r['name'], r['at'], r['end']) for r in timeline(apply(cut, dict(PHOTO, at=at)))],
+                                 [('설교.mp4', 0, 4.37), ('환영.png', 4.37, 9.37), ('설교.mp4', 9.37, 15)])
+        for at in (10, 9.99):
+            with self.subTest(at=at):
+                self.assertEqual([r['name'] for r in timeline(apply(cut, dict(PHOTO, at=at)))],
+                                 ['설교.mp4', '설교.mp4', '환영.png'])
+
+    def test_picture_added_inside_a_dissolve_goes_between_the_two_scenes(self):
+        original = apply(empty_project(), [clip('A', 5), clip('B', 4), {'op': 'transition', 'left': 1, 'duration': 1},
+                                           song(3, at=6, fit=False), caption(6, 7)])
+        for at in (4, 4.5, 5):
+            with self.subTest(at=at):
+                added = apply(original, dict(PHOTO, at=at))
+                self.assertEqual([(r['name'], r['at'], r['end']) for r in timeline(added)],
+                                 [('A.mp4', 0, 5), ('환영.png', 5, 10), ('B.mp4', 10, 14)])
+                self.assertEqual(added['transitions'], [])
+                self.assertEqual((added['music'][0]['at'], added['captions'][0]['at']), (12, 12))
 
     def test_explicit_clip_remove_keeps_neighbor_source_and_closes_only_lost_time(self):
         original = apply(empty_project(), [clip('A', 5), clip('B', 6), clip('C', 4),

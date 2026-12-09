@@ -10,6 +10,7 @@ from . import layers
 
 
 EPSILON = 1e-8
+FRAME = 1 / 30
 TRANSITION_STYLES = ('fade', 'left', 'right', 'up', 'down', 'dot', 'mosaic', 'zoom')
 CUT_MUSIC_FADE = 2.0
 
@@ -435,9 +436,39 @@ def _retime_captions(project, before):
     project['captions'] = sorted(shifted, key=lambda item: item['at'])
 
 
+def _insertion(rows, at):
+    for index, row in enumerate(rows):
+        if at <= (rows[index - 1]['end'] if index else row['at']) + FRAME:
+            return index, None
+        if at < (rows[index + 1]['at'] if index + 1 < len(rows) else row['end']) - FRAME:
+            return index, at
+    return len(rows), None
+
+
+def insertion_time(project, at):
+    rows = timeline(project)
+    index, cut = _insertion(rows, at)
+    if cut is not None:
+        return cut
+    return rows[index - 1]['end'] if index else 0.0
+
+
+def _ripple(project, point, delta):
+    for item in (*project['music'], *project.get('titles', []), *project.get('effects', [])):
+        for key in ('at', 'end'):
+            if key in item and item[key] > point + EPSILON:
+                item[key] = round(item[key] + delta, 9)
+
+
 def _add_clip(project, op):
     clips = project['clips']
-    index = _index(op.get('index', len(clips) + 1), len(clips) + 1, '추가할 장면 위치')
+    if 'at' in op:
+        index, cut = _insertion(timeline(project), _number(op['at'], '넣을 위치'))
+        if cut is not None:
+            _split(project, {'at': cut, 'clip': clips[index]['id']}, cut)
+            index += 1
+    else:
+        index = _index(op.get('index', len(clips) + 1), len(clips) + 1, '추가할 장면 위치')
     before = timeline(project) if index < len(clips) else None
     asset = _asset(clips, op, music=False)
     _validate_asset(asset, music=False)
@@ -445,6 +476,8 @@ def _add_clip(project, op):
     if before is not None:
         _prune_transitions(project)
         _retime_captions(project, before)
+        if 'at' in op:
+            _ripple(project, before[index]['at'], round(picture_duration(project) - before[-1]['end'], 9))
     _refit_music(project)
     _fit_global_fades(project)
 

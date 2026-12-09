@@ -338,6 +338,25 @@ class ManualServiceTest(unittest.TestCase):
             [new_one, new_two, new_one],
         )
 
+    def test_files_added_at_the_playhead_go_in_order_between_the_split_halves(self):
+        self.call("import", paths=[str(self.video)])
+        added = self.call("import", paths=[str(self.photo), str(self.photo)], position=1.5)
+        self.assertEqual(
+            [(Path(r["path"]).name, r["at"]) for r in added["timeline"]],
+            [("성가.mp4", 0), ("주일.png", 1.5), ("주일.png", 6.5), ("성가.mp4", 11.5)],
+        )
+        self.assertEqual(added["position"], 11.5)
+        self.assertIn("1.50초", added["message"])
+        part = self.call(
+            "import", paths=[str(self.video)], position=11.5, srcStart=1, srcEnd=3
+        )
+        self.assertEqual(
+            [(r["start"], r["at"]) for r in part["timeline"][3:]], [(1, 11.5), (1.5, 13.5)]
+        )
+        self.assertEqual(part["position"], 13.5)
+        self.call("undo")
+        self.assertEqual([r["start"] for r in self.call("undo")["timeline"]], [0])
+
     def test_srt_appends_once_and_lyric_alignment_uses_source_and_timeline_times(self):
         self.call("import", paths=[str(self.video), str(self.music)])
         self.call(

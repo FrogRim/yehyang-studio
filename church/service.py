@@ -143,6 +143,7 @@ def _import(directory, state, request, position):
         raise ValueError("구간을 가져올 영상 하나와 시작 및 끝 시간을 지정해 주세요.")
     video, sound = [], []
     at = position
+    start = cursor = edits.insertion_time(state["project"], position)
     for item in paths:
         path = Path(item).resolve(strict=True)
         media = render.probe(path)
@@ -150,8 +151,9 @@ def _import(directory, state, request, position):
             begin, end = _number(request["srcStart"]), _number(request["srcEnd"])
             if media["kind"] != "video" or not (0 <= begin < end <= media["duration"]):
                 raise ValueError(f"이 영상에서 가져올 수 있는 범위는 0초부터 {media['duration']:.2f}초까지입니다.")
-            video.append({"op": "add_clip", "kind": "video", "path": str(path),
+            video.append({"op": "add_clip", "kind": "video", "path": str(path), "at": cursor,
                           "start": begin, "duration": end - begin, 'source_duration': media['duration']})
+            cursor += end - begin
             continue
         if request.get("musicOnly") and not media["has_audio"]:
             raise ValueError(f"선택한 파일에 소리가 없습니다. {path.name}")
@@ -160,12 +162,17 @@ def _import(directory, state, request, position):
                           'source_duration': media['duration']})
             at += media["duration"]
         else:
-            video.append({"op": "add_clip", "kind": media["kind"], "path": str(path),
-                          "duration": 5 if media["kind"] == "image" else media["duration"],
+            length = 5 if media["kind"] == "image" else media["duration"]
+            video.append({"op": "add_clip", "kind": media["kind"], "path": str(path), "at": cursor,
+                          "duration": length,
                           **({'source_duration': media['duration']} if media['kind'] == 'video' else {})})
+            cursor += length
     target = edits.apply(state["project"], video + sound, position)
     commit(directory, state, target)
-    return result(state, "changed", f"자료 {len(paths)}개를 타임라인에 추가했습니다.")
+    if not video:
+        return result(state, "changed", f"자료 {len(paths)}개를 타임라인에 추가했습니다.")
+    return result(state, "changed", f"자료 {len(paths)}개를 {start:.2f}초 위치에 넣었습니다.",
+                  position=round(cursor, 9))
 
 
 def _cache_analysis(directory, action, source, query):
