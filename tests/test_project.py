@@ -166,6 +166,15 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual([(t['at'], t['end']) for t in edited['titles'] + edited['effects']],
                          [(1, 11), (16, 18), (0, 21)])
 
+    def test_picture_added_at_the_start_keeps_what_starts_there_playing_over_it(self):
+        original = apply(empty_project(), [clip('설교', 10), song(40), caption(1, 2),
+                                           {'op': 'set_title', 'text': '주일 예배', 'at': 0, 'end': 3}])
+        added = apply(original, dict(PHOTO, at=0))
+        self.assertEqual([r['name'] for r in timeline(added)], ['환영.png', '설교.mp4'])
+        self.assertEqual([(m['at'], m['duration']) for m in added['music']], [(0, 15)])
+        self.assertEqual((added['titles'][0]['at'], added['titles'][0]['end']), (0, 8))
+        self.assertEqual((added['captions'][0]['at'], added['captions'][0]['end']), (6, 7))
+
     def test_picture_added_at_a_cut_or_within_a_frame_of_it_makes_no_new_scene(self):
         cut = apply(empty_project(), [clip('설교', 10), {'op': 'split', 'at': 4.37}])
         for at in (4.37, 4.39, 4.35):
