@@ -36,6 +36,14 @@ namespace YehyangStudio
     {
         internal const string ProductName = "예향Studio";
 
+        internal static string SettingsFolder()
+        {
+            string settings = Environment.GetEnvironmentVariable("CHURCH_SETTINGS");
+            if (string.IsNullOrEmpty(settings))
+                settings = FilePath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "YehyangStudio");
+            return FilePath.GetFullPath(settings);
+        }
+
         [STAThread]
         public static void Main()
         {
@@ -110,6 +118,7 @@ namespace YehyangStudio
         private readonly string root;
         private readonly string python;
         private readonly string service;
+        private readonly string settings = Entry.SettingsFolder();
         private readonly string sessionParent;
         private int active;
 
@@ -162,6 +171,7 @@ namespace YehyangStudio
                 StandardOutputEncoding = utf8, StandardErrorEncoding = utf8
             };
             start.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+            start.EnvironmentVariables["CHURCH_SETTINGS"] = settings;
             using (var child = Process.Start(start))
             {
                 var output = child.StandardOutput.ReadToEndAsync();
@@ -278,10 +288,7 @@ namespace YehyangStudio
             chatColumn = (ColumnDefinition)Window.FindName("ChatColumn");
             previewRow = (RowDefinition)Window.FindName("PreviewRow");
             timelineRow = (RowDefinition)Window.FindName("TimelineRow");
-            string settings = Environment.GetEnvironmentVariable("CHURCH_SETTINGS");
-            if (string.IsNullOrEmpty(settings))
-                settings = FilePath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "YehyangStudio");
-            layoutFile = FilePath.Combine(settings, "layout.json");
+            layoutFile = FilePath.Combine(Entry.SettingsFolder(), "layout.json");
             RestoreLayout();
             initialChatItems = El<StackPanel>("ChatLog").Children.Count;
             tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
@@ -493,8 +500,15 @@ namespace YehyangStudio
             menu.Items.Add(new Separator());
             AddMenu(menu, "영상 내보내기…", "Ctrl+E", async () => await Export());
             menu.Items.Add(new Separator());
+            AddMenu(menu, "인터넷 AI 설정…", "", OpenCloudSettings);
             AddMenu(menu, "업데이트 확인…", "", CheckForUpdate);
             menu.IsOpen = true;
+        }
+
+        private Task OpenCloudSettings()
+        {
+            new CloudDialog(Window, Entry.SettingsFolder()).Window.ShowDialog();
+            return Task.FromResult(true);
         }
 
         private Task CheckForUpdate()

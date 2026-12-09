@@ -72,7 +72,7 @@ try {
         }
         foreach ($bitmap in $bitmaps) { $iconOut.Write([byte[]]$bitmap.Bytes) }
     } finally { $iconOut.Dispose() }
-    $references = @('System.dll','System.Core.dll','System.Web.Extensions.dll','System.Xaml.dll',
+    $references = @('System.dll','System.Core.dll','System.Security.dll','System.Web.Extensions.dll','System.Xaml.dll',
         'WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll')
     $arguments = @('/nologo','/target:winexe','/platform:anycpu','/optimize+','/warn:4','/warnaserror+',
         '/utf8output','/codepage:65001',"/out:$outputPath","/win32manifest:$buildManifest","/win32icon:$buildIcon",
@@ -80,7 +80,7 @@ try {
         "/resource:$(Join-Path $PSScriptRoot 'DialogStyles.xaml'),Editor.DialogStyles.xaml",
         "/resource:$(Join-Path $PSScriptRoot 'ExportDialog.xaml'),Editor.ExportDialog.xaml")
     $arguments += @($references | ForEach-Object { '/reference:' + (Join-Path $framework $_) })
-    $arguments += @('Editor.cs','ExportDialog.cs','ManualTools.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+    $arguments += @('Editor.cs','ExportDialog.cs','CloudDialog.cs','ManualTools.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
     & $compiler @arguments
     if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)." }
     Write-Output "PASS  WPF desktop build and C# warning checks: $outputPath"

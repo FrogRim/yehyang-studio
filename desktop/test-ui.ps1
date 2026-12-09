@@ -266,6 +266,49 @@ try {
     Check (Near ($chatWidth / ($work + $chatWidth)) $saved.chatShare 0.01) 'A new editor window restores the saved chat width.'
     Check (Near ($rowHeight / ($preview + $rowHeight)) $saved.timelineShare 0.01) 'A new editor window restores the saved timeline height.'
     Capture $second 'ui-restored'
+    $cloudFolder = (Resolve-Path -LiteralPath $settings).Path
+    $cloudType = $assembly.GetType('YehyangStudio.CloudDialog')
+    $cloud = [Activator]::CreateInstance($cloudType, @($second.Window, $cloudFolder))
+    $cloud.Window.Show(); Pump 300
+    $part = { param($name) $cloudType.GetField($name, [Reflection.BindingFlags]'NonPublic,Public,Instance').GetValue($cloud) }
+    $click = [Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent)
+    Check ((-not (& $part 'Save').IsEnabled) -and (-not (& $part 'Delete').IsEnabled)) 'Internet AI settings open with no key, so Save and Delete are off.'
+    (& $part 'Gemini').IsChecked = $true
+    Check ((& $part 'Model').Text -eq 'gemini-3.5-flash-lite') 'Choosing Gemini fills in the Gemini model.'
+    (& $part 'Key').Password = 'sk-ui-0123456789'
+    (& $part 'Save').RaiseEvent($click)
+    $keyFile = Join-Path $cloudFolder 'cloud-chat.key'
+    $keyText = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($keyFile))
+    Check (($keyText.IndexOf('sk-ui-0123456789') -lt 0) -and ((& $part 'Key').Password.Length -eq 0) -and (& $part 'Delete').IsEnabled) 'Save stores the key protected, not as text, and clears the key box.'
+    Capture $cloud 'ui-cloud-settings'
+    (& $part 'OpenAI').IsChecked = $true
+    $switched = -not (& $part 'Save').IsEnabled
+    (& $part 'Gemini').IsChecked = $true
+    Check ($switched -and (& $part 'Save').IsEnabled -and ((& $part 'Model').Text -eq 'gemini-3.5-flash-lite')) 'A key saved for one company is not reused for the other: switching company needs a new key.'
+    $env:CHURCH_SETTINGS = $cloudFolder
+    Push-Location $root
+    try {
+        $read = & $Python -B -c 'import json; from church import cloud_ai; print(json.dumps(cloud_ai.stored()))'
+        $fallback = & $Python -B -c 'import json; from church import cloud_ai; print(json.dumps(cloud_ai.FALLBACK.strip()))' | ConvertFrom-Json
+    } finally { Pop-Location }
+    Check ($read -eq '["gemini", "gemini-3.5-flash-lite", "sk-ui-0123456789"]') 'The editor backend reads the key that the dialog saved.'
+    (& $part 'Delete').RaiseEvent($click)
+    Check ((-not (Test-Path -LiteralPath $keyFile)) -and (-not (Test-Path -LiteralPath (Join-Path $cloudFolder 'cloud-chat.json')))) 'Delete removes the internet AI key and settings.'
+    $cloud.Window.Close()
+    [IO.File]::WriteAllBytes($keyFile, [byte[]](1, 2, 3))
+    [IO.File]::WriteAllText((Join-Path $cloudFolder 'cloud-chat.json'), '{"provider": "openai"}')
+    $env:FILMCRAFT_OLLAMA_MODEL = 'off'
+    $env:CHURCH_SETTINGS = $null
+    try {
+        $chatFields = [Collections.Generic.Dictionary[string,object]]::new()
+        $chatFields['text'] = 'make it look nicer'; $chatFields['position'] = [double]0
+        $backend = Get-Field $second 'backend'
+        $chat = $backend.GetType().GetMethod('Request').Invoke($backend, @('chat', $chatFields))
+        Wait-For { $chat.IsCompleted } 120 'the chat reply'
+        $note = [string]$chat.Result['message']
+    } finally { $env:CHURCH_SETTINGS = $cloudFolder }
+    Check ($fallback.Length -gt 0 -and $note.Contains($fallback)) 'With no CHURCH_SETTINGS in its environment, the editor still hands its settings folder to the backend, so a damaged stored key is reported in the chat reply.'
+    Remove-Item -LiteralPath $keyFile, (Join-Path $cloudFolder 'cloud-chat.json')
     Write-Output ('PASS  ' + $script:passed + ' editor UI checks.')
 } finally {
     Close-Studio $first

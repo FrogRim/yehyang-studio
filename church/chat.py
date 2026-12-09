@@ -819,12 +819,25 @@ def _mentioned_numbers(text):
 
 
 def _model_request(text, project, position, selected, history):
-    from . import local_ai
+    from . import cloud_ai
     summary = {"request": text, "position": round(position, 3),
                "clips": len(project.get("clips", [])), "music": len(project.get("music", [])),
                "captions": len(project.get("captions", [])),
                "selected_clip": _selected_index(selected, project.get("clips", [])),
                "history": [s[:400] for role, s in _history_texts(history)[-6:] if role == "user"]}
+    try:
+        cloud = cloud_ai.stored()
+        answer = cloud_ai.canonical(_SYSTEM, summary, provider=cloud[0], model=cloud[1], key=cloud[2]) if cloud else None
+    except cloud_ai.CloudError as exc:
+        result = _local_model_request(text, project, position, selected, history, summary)
+        return {**result, "message": f"{exc}{cloud_ai.FALLBACK} {result['message']}"}
+    if cloud:
+        return _canonical_plan(answer, text, project, position, selected, history)
+    return _local_model_request(text, project, position, selected, history, summary)
+
+
+def _local_model_request(text, project, position, selected, history, summary):
+    from . import local_ai
     if local_ai.installed():
         try:
             return _canonical_plan(local_ai.canonical(_SYSTEM, summary), text, project, position, selected, history)
