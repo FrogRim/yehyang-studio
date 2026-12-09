@@ -14,7 +14,7 @@ from unittest.mock import patch
 from church import chat, cloud_ai, project
 
 REQUEST = "첫 2초는 필요 없겠네"
-KEY = "sk-test-0123456789"
+KEYS = {"openai": "sk-test-0123456789", "gemini": "AIzaTest0123456789"}
 
 
 def completion(content):
@@ -28,7 +28,11 @@ class FakeProvider(http.server.BaseHTTPRequestHandler):
         if self.server.silent:
             self.server.release.wait(10)
             return
-        status, reply = self.server.reply
+        if self.server.drops:
+            self.server.drops -= 1
+            self.close_connection = True
+            return
+        status, reply = self.server.replies.pop(0) if self.server.replies else self.server.reply
         data = json.dumps(reply, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -47,6 +51,7 @@ class CloudChatTest(unittest.TestCase):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeProvider)
         server.daemon_threads = True
         server.requests, server.silent, server.release = [], False, threading.Event()
+        server.replies, server.drops = [], 0
         server.reply = (200, completion({"canonical": "앞 2초 빼줘", "question": ""}))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
@@ -58,25 +63,27 @@ class CloudChatTest(unittest.TestCase):
             self.hosts.append(host)
             return http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=self.timeout)
         for patcher in (patch("church.cloud_ai._connect", connect),
+                        patch("church.cloud_ai.RETRY_WAIT", 0),
                         patch("church.local_ai.installed", return_value=False),
                         patch.dict(os.environ, {"FILMCRAFT_OLLAMA_MODEL": "off"})):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def use_key(self, provider="openai"):
-        patcher = patch("church.cloud_ai.stored", return_value=(provider, cloud_ai.PROVIDERS[provider]["model"], KEY))
+    def use_key(self, provider="openai", key=None):
+        self.key = key or KEYS[provider]
+        patcher = patch("church.cloud_ai.stored", return_value=(provider, cloud_ai.PROVIDERS[provider]["model"], self.key))
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def ask(self):
         return chat.interpret(REQUEST, self.project, 2)
 
-    def assert_pc_fallback(self, answer, reason):
+    def assert_pc_fallback(self, answer, reason, requests=1):
         self.assertEqual(answer["type"], "reply", answer)
         self.assertIn(reason, answer["message"])
         self.assertIn("PC의 AI로 처리했습니다", answer["message"])
-        self.assertNotIn(KEY, answer["message"])
-        self.assertEqual(len(self.server.requests), 1)
+        self.assertNotIn(self.key, answer["message"])
+        self.assertEqual(len(self.server.requests), requests)
 
     def test_provider_receives_only_the_system_text_and_the_summary(self):
         self.use_key()
@@ -86,7 +93,7 @@ class CloudChatTest(unittest.TestCase):
         self.assertEqual(self.hosts, ["api.openai.com"])
         [(path, headers, body)] = self.server.requests
         self.assertEqual(path, "/v1/chat/completions")
-        self.assertEqual(headers["Authorization"], "Bearer " + KEY)
+        self.assertEqual(headers["Authorization"], "Bearer " + self.key)
         self.assertEqual(set(body), {"model", "messages", "response_format"})
         self.assertEqual(body["model"], "gpt-6-luna")
         system, user = body["messages"]
@@ -105,8 +112,37 @@ class CloudChatTest(unittest.TestCase):
 
     def test_rejected_key_falls_back_to_the_pc_and_asks_to_check_the_key(self):
         self.use_key()
-        self.server.reply = (401, {"error": {"message": "Incorrect API key provided: " + KEY}})
+        self.server.reply = (401, {"error": {"message": "Incorrect API key provided: " + self.key}})
         self.assert_pc_fallback(self.ask(), "키를 받아들이지 않았습니다")
+
+    def test_a_key_of_the_other_company_is_never_sent(self):
+        for provider, other in (("gemini", "openai"), ("openai", "gemini")):
+            with self.subTest(provider=provider):
+                self.use_key(provider, KEYS[other])
+                answer = self.ask()
+                self.assertIn("회사와 키가 맞지 않습니다", answer["message"])
+                self.assertIn("PC의 AI로 처리했습니다", answer["message"])
+                self.assertEqual((self.hosts, self.server.requests), ([], []))
+
+    def test_a_busy_server_is_asked_once_more(self):
+        self.use_key()
+        self.server.replies = [(503, {"error": {"message": "The model is overloaded."}})]
+        answer = self.ask()
+        self.assertEqual(answer["type"], "edit", answer)
+        self.assertNotIn("PC의 AI", answer["message"])
+        self.assertEqual(len(self.server.requests), 2)
+
+    def test_a_server_still_busy_after_one_more_try_falls_back_to_the_pc(self):
+        self.use_key()
+        self.server.reply = (503, {"error": {"message": "The model is overloaded."}})
+        self.assert_pc_fallback(self.ask(), "(응답 503)", requests=2)
+
+    def test_a_dropped_connection_is_tried_once_more(self):
+        self.use_key()
+        self.server.drops = 1
+        answer = self.ask()
+        self.assertEqual(answer["type"], "edit", answer)
+        self.assertEqual(len(self.server.requests), 2)
 
     def test_gemini_key_refused_with_status_400_asks_to_check_the_key(self):
         self.use_key("gemini")
@@ -117,8 +153,9 @@ class CloudChatTest(unittest.TestCase):
     def test_export_named_mp4_by_the_internet_ai_is_carried_out(self):
         self.use_key("gemini")
         self.server.reply = (200, completion({"canonical": "MP4로 내보내기", "question": ""}))
-        answer = chat.interpret("다 됐으니 파일로 뽑아줘", self.project, 2)
+        answer = chat.interpret("유튜브에 올리게 동영상으로 뽑아줘", self.project, 2)
         self.assertEqual((answer["type"], answer.get("action")), ("action", "export"), answer)
+        self.assertEqual(len(self.server.requests), 1)
 
     def test_no_network_falls_back_to_the_pc(self):
         self.use_key()
@@ -137,7 +174,7 @@ class CloudChatTest(unittest.TestCase):
         started = time.monotonic()
         answer = self.ask()
         self.assertLess(time.monotonic() - started, 5)
-        self.assert_pc_fallback(answer, "인터넷 AI에 연결하지 못했습니다")
+        self.assert_pc_fallback(answer, f"인터넷 AI가 {cloud_ai.TIMEOUT}초 안에 답하지 않았습니다")
 
     def test_without_the_editor_settings_folder_nothing_is_sent(self):
         with tempfile.TemporaryDirectory() as folder:

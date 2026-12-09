@@ -314,10 +314,15 @@ try {
     (& $part 'Gemini').IsChecked = $true
     Check ((& $part 'Model').Text -eq 'gemini-3.5-flash-lite') 'Choosing Gemini fills in the Gemini model.'
     (& $part 'Key').Password = 'sk-ui-0123456789'
+    Check ((-not (& $part 'Save').IsEnabled) -and (& $part 'Validation').Text.Contains('OpenAI (GPT)')) 'An OpenAI key cannot be saved with Google (Gemini) chosen: Save stays off and the message names OpenAI (GPT).'
+    (& $part 'OpenAI').IsChecked = $true
+    (& $part 'Key').Password = 'AIzaUi0123456789'
+    Check ((-not (& $part 'Save').IsEnabled) -and (& $part 'Validation').Text.Contains('Google (Gemini)')) 'A Google key cannot be saved with OpenAI (GPT) chosen.'
+    (& $part 'Gemini').IsChecked = $true
     (& $part 'Save').RaiseEvent($click)
     $keyFile = Join-Path $cloudFolder 'cloud-chat.key'
     $keyText = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($keyFile))
-    Check (($keyText.IndexOf('sk-ui-0123456789') -lt 0) -and ((& $part 'Key').Password.Length -eq 0) -and (& $part 'Delete').IsEnabled) 'Save stores the key protected, not as text, and clears the key box.'
+    Check (($keyText.IndexOf('AIzaUi0123456789') -lt 0) -and ((& $part 'Key').Password.Length -eq 0) -and (& $part 'Delete').IsEnabled) 'Save stores the key protected, not as text, and clears the key box.'
     Capture $cloud 'ui-cloud-settings'
     (& $part 'OpenAI').IsChecked = $true
     $switched = -not (& $part 'Save').IsEnabled
@@ -329,7 +334,7 @@ try {
         $read = & $Python -B -c 'import json; from church import cloud_ai; print(json.dumps(cloud_ai.stored()))'
         $fallback = & $Python -B -c 'import json; from church import cloud_ai; print(json.dumps(cloud_ai.FALLBACK.strip()))' | ConvertFrom-Json
     } finally { Pop-Location }
-    Check ($read -eq '["gemini", "gemini-3.5-flash-lite", "sk-ui-0123456789"]') 'The editor backend reads the key that the dialog saved.'
+    Check ($read -eq '["gemini", "gemini-3.5-flash-lite", "AIzaUi0123456789"]') 'The editor backend reads the key that the dialog saved.'
     (& $part 'Delete').RaiseEvent($click)
     Check ((-not (Test-Path -LiteralPath $keyFile)) -and (-not (Test-Path -LiteralPath (Join-Path $cloudFolder 'cloud-chat.json')))) 'Delete removes the internet AI key and settings.'
     $cloud.Window.Close()

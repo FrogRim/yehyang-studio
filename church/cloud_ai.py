@@ -6,6 +6,7 @@ import json
 import os
 import re
 import ssl
+import time
 from pathlib import Path
 
 PROVIDERS = {
@@ -16,7 +17,9 @@ PROVIDERS = {
 CONFIG_FILE = "cloud-chat.json"
 KEY_FILE = "cloud-chat.key"
 ENTROPY = "YehyangStudio cloud chat key v1 "
+KEY_PREFIXES = {"openai": "sk-", "gemini": "AIza"}
 TIMEOUT = 20
+RETRY_WAIT = 2
 LIMIT = 256 * 1024
 SCHEMA = {"type": "object", "properties": {"canonical": {"type": "string"}, "question": {"type": "string"}},
           "required": ["canonical", "question"], "additionalProperties": False}
@@ -80,25 +83,43 @@ def _connect(host):
     return http.client.HTTPSConnection(host, 443, timeout=TIMEOUT, context=ssl.create_default_context())
 
 
+def _post(route, body, key):
+    connection = _connect(route["host"])
+    try:
+        connection.request("POST", route["path"], body=body,
+                           headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+        response = connection.getresponse()
+        return response.status, response.read(LIMIT + 1)
+    finally:
+        connection.close()
+
+
 def canonical(system, state, *, provider, model, key):
     route = PROVIDERS[provider]
-    body = {
+    if any(key.startswith(prefix) for owner, prefix in KEY_PREFIXES.items() if owner != provider):
+        raise CloudError("인터넷 AI 설정의 회사와 키가 맞지 않습니다. 파일 → 인터넷 AI 설정에서 회사를 확인해 주세요.")
+    body = json.dumps({
         "model": model,
         "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": json.dumps(state, ensure_ascii=False)}],
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": "canonical_request", "strict": True, "schema": SCHEMA}},
-    }
-    connection = _connect(route["host"])
-    try:
-        connection.request("POST", route["path"], body=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-                           headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
-        response = connection.getresponse()
-        status, data = response.status, response.read(LIMIT + 1)
-    except (OSError, http.client.HTTPException):
-        raise CloudError("인터넷 AI에 연결하지 못했습니다.") from None
-    finally:
-        connection.close()
+    }, ensure_ascii=False).encode("utf-8")
+    unreachable = "인터넷 AI에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요."
+    for attempt in (1, 2):
+        try:
+            status, data = _post(route, body, key)
+        except TimeoutError:
+            raise CloudError(f"인터넷 AI가 {TIMEOUT}초 안에 답하지 않았습니다.") from None
+        except (ConnectionError, http.client.HTTPException):
+            if attempt == 2:
+                raise CloudError(unreachable) from None
+        except OSError:
+            raise CloudError(unreachable) from None
+        else:
+            if status < 500 or attempt == 2:
+                break
+        time.sleep(RETRY_WAIT)
     if status in (401, 403) or (status == 400 and b"API key" in data):
         raise CloudError("인터넷 AI가 저장된 키를 받아들이지 않았습니다. 파일 → 인터넷 AI 설정에서 키를 확인해 주세요.")
     if status == 429:

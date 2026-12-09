@@ -16,6 +16,7 @@ namespace YehyangStudio
         internal const string ConfigFile = "cloud-chat.json", KeyFile = "cloud-chat.key";
         internal static readonly string[] Providers = { "openai", "gemini" };
         internal static readonly string[] DefaultModels = { "gpt-6-luna", "gemini-3.5-flash-lite" };
+        internal static readonly string[] KeyPrefixes = { "sk-", "AIza" };
         internal static readonly Regex KeyText = new Regex(@"^[\x21-\x7e]{8,512}$");
         internal static readonly Regex ModelText = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$");
         private const string Entropy = "YehyangStudio cloud chat key v1 ";
@@ -174,6 +175,12 @@ namespace YehyangStudio
         {
             string key = Key.Password.Trim();
             if (key.Length > 0 && !CloudKeyStore.KeyText.IsMatch(key)) return "키는 공백 없는 영문, 숫자, 기호 8~512자입니다.";
+            int owner = Array.FindIndex(CloudKeyStore.KeyPrefixes, prefix => key.StartsWith(prefix, StringComparison.Ordinal));
+            if (owner >= 0 && owner != Provider)
+            {
+                object company = (owner == 1 ? Gemini : OpenAI).Content;
+                return "이 키는 " + company + " 키입니다. 회사를 " + company + "로 고르세요.";
+            }
             if (!CloudKeyStore.ModelText.IsMatch(Model.Text.Trim())) return "모델 이름을 확인해 주세요.";
             if (key.Length == 0 && (!CloudKeyStore.HasKey(folder) || CloudKeyStore.Providers[Provider] != storedProvider))
                 return "고른 회사의 API 키를 넣어 주세요.";
