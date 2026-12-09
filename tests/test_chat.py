@@ -17,6 +17,17 @@ def fixture():
     ])
 
 
+def worship():
+    return project.apply(project.empty_project(), [
+        {"op": "add_clip", "path": "C:/test/opening.mp4", "kind": "video", "duration": 60},
+        {"op": "add_clip", "path": "C:/test/sermon.mp4", "kind": "video", "duration": 2400},
+        {"op": "add_clip", "path": "C:/test/photo.jpg", "kind": "image", "duration": 5},
+        {"op": "add_music", "path": "C:/test/hymn.mp3", "duration": 180, "at": 0},
+        {"op": "add_caption", "at": 0, "end": 3, "text": "환영합니다"},
+        {"op": "add_caption", "at": 2460, "end": 2465, "text": "감사합니다"},
+    ])
+
+
 class KoreanChatTest(unittest.TestCase):
     def setUp(self):
         self.project = fixture()
@@ -85,12 +96,49 @@ class KoreanChatTest(unittest.TestCase):
                           "13분에서 14분 사이는 제외해 줘": [{"op": "delete_range", "start": 780, "end": 840}]}.items():
             with self.subTest(text=text):
                 self.assertEqual(chat.interpret(text, sermon, 0)["ops"], ops)
-        self.assertEqual(chat.interpret("13분에서 14분 사이는 제외하고 나머지는 지워줘", sermon, 0)["type"], "reply")
+        self.assertEqual(chat.interpret("13분에서 14분 사이는 제외하고 나머지는 지워줘", sermon, 0)["ops"],
+                         [{"op": "keep_range", "start": 780, "end": 840}])
         self.assertEqual(self.ask("아까 그거 취소해줘")["action"], "undo")
         self.assertNotEqual(self.ask("아까 넣은 자막 취소해줘").get("action"), "undo")
         self.assertEqual(self.ask("다 됐으니 파일로 뽑아줘")["action"], "export")
         self.assertEqual(self.ask("자막을 파일로 뽑아줘")["action"], "auto_captions")
         self.assertEqual(self.edited("음악은 이번엔 필요 없어")["music"], [])
+
+    def test_everything_but_a_range_follows_the_verb_said_about_the_rest(self):
+        for text, ops in {"13분부터 14분까지 제외한 나머지 지워줘": [{"op": "keep_range", "start": 780, "end": 840}],
+                          "5분부터 6분까지 말고는 다 필요 없어": [{"op": "keep_range", "start": 300, "end": 360}],
+                          "13분에서 14분 사이는 제외하고 나머지는 남겨줘": [{"op": "delete_range", "start": 780, "end": 840}]}.items():
+            with self.subTest(text=text):
+                self.assertEqual(chat.interpret(text, worship(), 1500)["ops"], ops)
+
+    def test_two_cuts_in_one_sentence_use_the_times_as_spoken(self):
+        service = worship()
+        for text, sermon in {"앞에 1분은 버리고 39분부터 끝까지도 버려": [(0, 2280)],
+                             "3분부터 4분까지 지우고 10분부터 11분까지 지워줘": [(0, 120), (180, 360), (600, 1800)]}.items():
+            with self.subTest(text=text):
+                edited = project.apply(service, chat.interpret(text, service, 1500)["ops"], 1500)
+                self.assertEqual([(c["start"], c["duration"]) for c in edited["clips"] if c["name"] == "sermon.mp4"], sermon)
+
+    def test_minutes_joined_by_hago_and_the_first_minute_not_used_are_cut(self):
+        for text, ops in {"20분하고 30초부터 22분까지 지워줘": [{"op": "delete_range", "start": 1230, "end": 1320}],
+                          "24분 하고 10초부터 25분 하고 20초까지 지워 줘": [{"op": "delete_range", "start": 1450, "end": 1520}],
+                          "처음 시작하고 1분 동안은 안 쓸 거야": [{"op": "delete_range", "start": 0, "end": 60}]}.items():
+            with self.subTest(text=text):
+                self.assertEqual(chat.interpret(text, worship(), 1500)["ops"], ops)
+
+    def test_ending_in_black_fades_the_picture_out(self):
+        self.assertEqual(chat.interpret("영상 맨 끝 2초는 까맣게 끝나게", worship(), 1500)["ops"],
+                         [{"op": "video_fade", "fade_out": 2}])
+
+    def test_caption_swapped_with_galda_and_the_last_caption_removed(self):
+        service = worship()
+        self.assertEqual(chat.interpret("첫 자막 글씨를 '주님을 찬양합니다'로 갈아줘", service, 1500)["ops"],
+                         [{"op": "edit_caption", "caption": 1, "text": "주님을 찬양합니다"}])
+        self.assertEqual(chat.interpret("마지막에 나오는 자막은 지워 버려", service, 1500)["ops"],
+                         [{"op": "remove_caption", "caption": 2}])
+
+    def test_no_need_to_add_music_changes_nothing(self):
+        self.assertEqual(chat.interpret("음악을 넣을 필요 없어", worship(), 1500), {"type": "reply", "message": "알겠습니다."})
 
     def test_sound_and_screen(self):
         cases = {
@@ -281,7 +329,8 @@ class KoreanChatTest(unittest.TestCase):
         ]
         self.assertEqual(chat.interpret("15분 10초에서 16분 40초까지는 필요 없는 부분이야", sermon, 0)["type"], "reply")
         answer = chat.interpret("설교인 1분부터 41분까지 말고 나머지는 필요 없어", sermon, 0)
-        self.assertEqual(answer.get("ops"), [{"op": "keep_range", "start": 60, "end": 2460}], answer)
+        kept = project.apply(sermon, answer["ops"], 0)["clips"]
+        self.assertEqual([(c["start"], c["duration"]) for c in kept], [(60, 2400)], answer)
 
     @patch.dict(os.environ, {"FILMCRAFT_OLLAMA_MODEL": "remote:latest"})
     @patch("church.chat._local_json")

@@ -33,6 +33,11 @@ _SOUND = r"소리|음량|볼륨|오디오|음소거|뮤트|조용|음성|목소�
 _DELETE = r"자르|잘라|제거|빼|삭제|지우|지워|없애|도려|걷어|덜어|버리|버려|날려|컷\s*편집|제외(?:해|시켜|하자|할|합)"
 _KEEP = r"남기|남겨|유지|살려|시작하|시작해|시작되|부터\s*시작\b|끝나게|끝내|만\s*(?:쓰자|써|쓰고|사용)"
 _REST = r"나머지|말고|외에|외의|빼고|제외하고|제외한|만(?![가-힣])"
+_EXCEPT = r"(?:말고|빼고|제외하고|제외한|외에|외의)(?:는|엔|에는)?\s*(?=나머지|전부|모두|다(?![가-힣]))"
+_UNNEEDED = r"필요\s*(?:가|는|도)?\s*없|불필요|안\s*(?:쓸|써|쓰)"
+_AND_UNITS = re.compile(rf"((?:{_NUMBER})\s*시간)\s*하고\s*(?=(?:{_NUMBER})\s*(?:분|초))"
+                        rf"|((?:{_NUMBER})\s*분)\s*하고\s*(?=(?:{_NUMBER})\s*초)"
+                        rf"|(처음)\s*시작하고\s*(?=(?:{_NUMBER})\s*(?:시간|분|초))")
 _SPLIT = r"분할|나누|나눠|나뉘|쪼개|쪼갤|둘로\s*잘라"
 _DISSOLVE = r"디[졸솔]브|크로스\s*페이드|겹치면서|겹쳐\s*(?:넘|이어)|(?:부드럽게|자연스럽게)\s*(?:이[어을]|넘어)"
 _WIPE = r"와이프|닦기|닦이|닦아|밀리|밀면서|밀어|밀기|쓸어"
@@ -49,10 +54,11 @@ _TRANSITION_LABEL = {"fade": "디졸브", "left": "왼쪽으로 닦기", "right"
                      "mosaic": "모자이크", "zoom": "교차 줌"}
 _COMPOUND = re.compile(
     r"(?:\s*[,，;\n]\s*|\s*(?:그리고|그다음(?:에)?|그\s*다음에는|그\s*뒤에는)\s*)"
-    r"|(?<=(?:하고))\s+(?=\S)|(?<=(?:주고))\s+(?=\S)"
+    r"|(?<=(?:하고))\s+(?=\S)(?!나머지)|(?<=(?:주고))\s+(?=\S)"
     r"|(?<=(?:넣고))\s+(?=\S)|(?<=(?:빼고))\s+(?=\S)"
     r"|(?<=(?:자르고))\s+(?=\S)|(?<=(?:낮추고))\s+(?=\S)"
     r"|(?<=(?:줄이고))\s+(?=\S)|(?<=(?:남기고))\s+(?=\S)"
+    r"|(?<=버리고|지우고|없애고|날리고)\s+(?=\S)"
     r"|(?<=한)\s+(?:후|다음)(?:에)?\s+"
 )
 
@@ -101,6 +107,14 @@ def _times(text):
                         for count, unit in re.findall(rf"({_NUMBER})\s*(시간|분|초)", token))
         found.append(float(total))
     return found
+
+
+def _plain_times(text):
+    pieces, end = [], 0
+    for match in _AND_UNITS.finditer(_mask(text)):
+        pieces += [text[end:match.start()], next(group for group in match.groups() if group), " "]
+        end = match.end()
+    return "".join(pieces) + text[end:]
 
 
 def _ordinals(text):
@@ -270,10 +284,12 @@ def _caption(text, masked, quotes, times, project, position):
     if _has(r"자동|전사|받아\s*쓰|말한\s*(?:대로|내용)|음성.{0,8}자막|가사.{0,8}(?:인식|뽑)|자막.{0,12}(?:뽑|추출)|(?:뽑|추출).{0,12}자막", masked):
         return _action("auto_captions", "원본 음성을 듣고 시간에 맞춰 한국어 자막을 만듭니다.")
     caption = _ref(masked, "자막|문구|텍스트|제목")
+    if caption is None and _has(r"(?:마지막|맨\s*(?:끝|뒤))(?:에|으로)?\s*(?:나오는|나온|있는|보이는|뜨는)?\s*(?:자막|문구|텍스트|제목)", masked):
+        caption = len(project.get("captions", [])) or None
     if _has(r"지워|지우|삭제|없애|제거|빼", masked):
         fields = {"caption": caption} if caption else {}
         return _edit("선택한 자막을 지웠습니다.", {"op": "remove_caption", **fields})
-    is_change = _has(r"바꿔|바꾸|고쳐|고치|수정|교체|대신|정정", masked)
+    is_change = _has(r"바꿔|바꾸|고쳐|고치|수정|교체|대신|정정|갈아", masked)
     words = quotes[-1] if quotes else None
     if not words:
         extract = re.search(r"(?:자막|문구|텍스트|제목)(?:을|를|은|는)?\s+(.+?)(?:으?로\s*(?:바꿔|고쳐|수정)|(?:이?라고)\s*(?:넣|써|적))", text)
@@ -316,7 +332,8 @@ def _caption(text, masked, quotes, times, project, position):
 
 def _fades(text, times, project, clip, music):
     fade_in = _has(r"페이드\s*인|페이[드딩]\s*in|fade[ -]?in|밝아지|밝아져|밝게\s*(?:나타|시작)|나타나|커지|커져|커지게", text)
-    fade_out = _has(r"페이드\s*아웃|페이[드딩]\s*out|fade[ -]?out|어두워|사라지|사라져|꺼지|잦아|작아지|작아져", text)
+    fade_out = _has(r"페이드\s*아웃|페이[드딩]\s*out|fade[ -]?out|어두워|사라지|사라져|꺼지|잦아|작아지|작아져", text) or (
+        _has(r"까맣게|까매지|까매져|검게|암전", text) and _has(r"마지막|끝|마무리", text))
     gentle = _has(r"페이드|서서히|서서|천천히|점점|부드럽게|차츰|스르르", text)
     if not fade_in and not fade_out and not gentle:
         return None
@@ -443,6 +460,15 @@ def _cut(text, times, project, position, clip):
     split = _has(_SPLIT, text)
     delete = _has(_DELETE, text)
     keep = _has(_KEEP, text)
+    soft = False
+    rest = re.search(_EXCEPT, text)
+    if rest and _has(_KEEP, text[rest.end():]):
+        delete, keep = True, False
+    elif rest and _has(_DELETE + "|" + _UNNEEDED, text[rest.end():]):
+        delete, keep = False, True
+    elif (not (split or delete or keep) and times and _has(r"안\s*(?:쓸|써|쓰)", text)
+          and not _has(_SOUND + "|" + _MUSIC, text)):
+        delete = soft = True
     if not (split or delete or keep):
         return None
     if _has(r"붙여|이어\s*붙", text) and not times and not split:
@@ -466,7 +492,7 @@ def _cut(text, times, project, position, clip):
     range_text = re.sub(rf"(?:맨\s*(?:앞|뒤|끝)|처음|마지막)\s*(?:{_CLIP})", "", text) if scoped else text
     here = _has(_HERE, text)
     absolute = _has(r"타임라인|프로젝트\s*기준", text)
-    if split or (delete and len(times) == 1 and _has(r"(?:초|분|\d)\s*(?:에서|에\s|지점)", text)):
+    if split or (delete and not soft and len(times) == 1 and _has(r"(?:초|분|\d)\s*(?:에서|에\s|지점)", text)):
         if len(times) > 1:
             return _reply("어느 한 지점에서 나눌지 알려 주세요.")
         at = times[0] + (left if scoped and not absolute else 0) if times else position
@@ -493,11 +519,11 @@ def _cut(text, times, project, position, clip):
             start, end = right - value, right
         elif _has(r"앞|처음|도입|시작\s*부분", range_text):
             start, end = left, left + value
-        elif here and delete and not keep:
+        elif here and delete and not keep and not soft:
             value = edits.seam_edge(project, value)
             return _edit(f"{edits.time_text(value)}에서 장면을 나눴습니다.", {"op": "split", "at": value})
         else:
-            return _reply("어느 구간을 자를까요? 예를 들어 앞 3초를 빼줘, 또는 5초에서 나눠줘.")
+            return None if soft else _reply("어느 구간을 자를까요? 예를 들어 앞 3초를 빼줘, 또는 5초에서 나눠줘.")
     elif delete and _has(_CLIP, text) and clip:
         target = scoped or clip
         return _edit(f"{target}번 장면을 뺐습니다.", {"op": "remove_clip", "clip": target})
@@ -698,12 +724,12 @@ def _rules(text, project, position, selected, history):
     negated = re.search(r"[가-힣]+지\s*말고\s+", masked)
     if negated:
         remainder = text[negated.end():].strip()
-        if remainder:
+        if remainder and not re.match(r"나머지|전부|모두|다(?![가-힣])", remainder):
             if (_has(_MUSIC, masked[:negated.start()]) and _has(_SOUND + "|페이드", remainder)
                     and not _has(_MUSIC + "|" + _CLIP, remainder)):
                 remainder = "음악 " + remainder
             return _rules(remainder, project, position, selected, [])
-    if _has(r"[가-힣]+지\s*(?:마|말)", masked):
+    if _has(r"[가-힣]+지\s*마|[가-힣]+(?<!까)지\s*말", masked):
         return _reply("어떤 편집을 적용하면 될까요? 원하는 변경 한 가지를 말씀해 주세요.")
     dialog = _tool_dialog(masked)
     if dialog:
@@ -910,7 +936,26 @@ def _canonical_plan(answer, text, project, position, selected, history):
     return _reply(_HELP)
 
 
+def _cuts(clauses, project, position, selected, history):
+    ranges, recent = [], list(history or [])
+    for clause in clauses:
+        result = _rules(clause, project, position, selected, recent)
+        if not result or result["type"] != "edit" or any(op["op"] != "delete_range" for op in result["ops"]):
+            return None
+        ranges += [[op["start"], op["end"]] for op in result["ops"]]
+        recent.append({"role": "user", "text": clause})
+    merged = []
+    for start, end in sorted(ranges):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return _edit(" ".join(f"{edits.time_text(a)}부터 {edits.time_text(b)}까지의 구간을 뺐습니다." for a, b in merged),
+                 *({"op": "delete_range", "start": a, "end": b} for a, b in reversed(merged)))
+
+
 def _parse(text, project, position, selected, history, use_model):
+    text = _plain_times(text)
     masked = _mask(text)
     from . import reference
     reference_action = reference.request(masked, history)
@@ -927,6 +972,9 @@ def _parse(text, project, position, selected, history, use_model):
         if text[start:].strip():
             clauses.append(text[start:].strip())
         if len(clauses) > 1:
+            cuts = _cuts(clauses, project, position, selected, history)
+            if cuts:
+                return cuts
             ops, messages = [], []
             state = project
             recent = list(history or [])
@@ -969,7 +1017,8 @@ def interpret(text, project, position, selected=None, history=None, *, state=Non
     text = unicodedata.normalize("NFC", text).strip()
     wording = first if lyric_plan else _mask(text)
     considering = _has(r"어때|어떨|나을까|괜찮을까|좋을까|(?:너무\s*)?(?:작|클|크|짧|길|많|적)을?까|할까|해야\s*할지|하는\s*게\s*좋|(?:면|다면).{0,16}(?:될까|괜찮|좋겠|되나)", wording)
-    declines = _has(r"(?:^|\s)안\s*(?:할|하겠|해|자르|자를|잘라|나눌|넣|빼|뺄|지울|지우|지워|삭제|줄일|낮출|바꿀|옮길|끄|끌|저장|내보낼|적용)|[가-힣]+지\s*않", wording)
+    declines = _has(r"(?:^|\s)안\s*(?:할|하겠|해|자르|자를|잘라|나눌|넣|빼|뺄|지울|지우|지워|삭제|줄일|낮출|바꿀|옮길|끄|끌|저장|내보낼|적용)|[가-힣]+지\s*않"
+                    r"|(?:할|넣을|자를|나눌|뺄|지울|없앨|줄일|낮출|바꿀|옮길|붙일)\s*필요(?:는|가|도)?\s*없(?!이)", wording)
     if declines:
         return _reply("알겠습니다.")
     if considering:
