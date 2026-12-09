@@ -493,12 +493,22 @@ def _add_music(project, op, position):
     fit = op.get('fit', True)
     if not isinstance(fit, bool):
         raise EditError('화면 길이에 음악 맞춤은 켜거나 끌 수 있습니다.')
-    if fit and (picture_end == 0 or item['at'] < picture_end):
+    if fit and picture_end and item['at'] >= picture_end:
+        item['at'] = _free_music_start(music, picture_end, item['name'])
+    if fit:
         item['fit_duration'] = item['duration']
         if picture_end:
             item['duration'] = min(item['duration'], round(picture_end - item['at'], 9))
     _validate_asset(item, music=True)
     music.append(item)
+
+
+def _free_music_start(music, picture_end, name):
+    start = max((m['at'] + m['duration'] for m in music if m['at'] < picture_end), default=0)
+    if start >= picture_end - EPSILON:
+        raise EditError(f"'{name}': 영상 끝까지 이미 음악이 있어 넣을 자리가 없습니다. "
+                        "음악을 시작할 곳으로 재생 위치를 옮겨 주세요.")
+    return round(start, 9)
 
 
 def _resize(item, op):

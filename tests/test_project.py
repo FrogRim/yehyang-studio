@@ -112,6 +112,17 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual([(m['at'], m['start'], m['duration']) for m in cut['music']], [(0, 0, 3), (3, 6, 6)])
         self.assertEqual(duration(cut), 9)
 
+    def test_music_added_at_the_picture_end_moves_inside_the_picture(self):
+        base = apply(empty_project(), [clip('설교', 12)])
+        added = apply(base, song(20), position=12)
+        self.assertEqual([(m['at'], m['duration']) for m in added['music']], [(0, 12)])
+        self.assertEqual(duration(added), 12)
+        queued = apply(base, [song(5), song(20)], position=12)
+        self.assertEqual([(m['at'], m['duration']) for m in queued['music']], [(0, 5), (5, 7)])
+        self.assertEqual(duration(queued), 12)
+        with self.assertRaisesRegex(EditError, '넣을 자리가 없습니다'):
+            apply(added, song(3), position=12)
+
     def test_trim_can_keep_or_remove_everything_but_never_changes_sources(self):
         original = apply(empty_project(), [clip('촬영본', 8), song(11), caption(3, 8),
                                            {'op': 'video_fade', 'fade_out': 4}])
