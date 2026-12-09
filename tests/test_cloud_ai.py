@@ -108,6 +108,18 @@ class CloudChatTest(unittest.TestCase):
         self.server.reply = (401, {"error": {"message": "Incorrect API key provided: " + KEY}})
         self.assert_pc_fallback(self.ask(), "키를 받아들이지 않았습니다")
 
+    def test_gemini_key_refused_with_status_400_asks_to_check_the_key(self):
+        self.use_key("gemini")
+        self.server.reply = (400, [{"error": {"code": 400, "message": "Please pass a valid API key",
+                                              "status": "INVALID_ARGUMENT"}}])
+        self.assert_pc_fallback(self.ask(), "키를 받아들이지 않았습니다")
+
+    def test_export_named_mp4_by_the_internet_ai_is_carried_out(self):
+        self.use_key("gemini")
+        self.server.reply = (200, completion({"canonical": "MP4로 내보내기", "question": ""}))
+        answer = chat.interpret("다 됐으니 파일로 뽑아줘", self.project, 2)
+        self.assertEqual((answer["type"], answer.get("action")), ("action", "export"), answer)
+
     def test_no_network_falls_back_to_the_pc(self):
         self.use_key()
         with socket.socket() as probe:

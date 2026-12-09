@@ -99,7 +99,7 @@ def canonical(system, state, *, provider, model, key):
         raise CloudError("인터넷 AI에 연결하지 못했습니다.") from None
     finally:
         connection.close()
-    if status in (401, 403):
+    if status in (401, 403) or (status == 400 and b"API key" in data):
         raise CloudError("인터넷 AI가 저장된 키를 받아들이지 않았습니다. 파일 → 인터넷 AI 설정에서 키를 확인해 주세요.")
     if status == 429:
         raise CloudError("인터넷 AI 사용 한도에 걸렸습니다.")

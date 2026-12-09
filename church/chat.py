@@ -821,7 +821,7 @@ def _mentioned_numbers(text):
     # A paraphrase may convert “두 초” to “2초” or an absolute timecode to seconds.
     # Never let an invented cut point, amount, or scene index reach the project.
     plain = _mask(text)
-    numbers = {float(n) for n in re.findall(r"(?<!\d)\d+(?:\.\d+)?", plain)}
+    numbers = {float(n) for n in re.findall(r"(?<![A-Za-z\d])\d+(?:\.\d+)?", plain)}
     numbers.update(_times(plain))
     numbers.update(_ordinals(plain))
     for word in re.findall(rf"({_NUMBER})\s*(?:초|분|시간|퍼센트|프로|%|개|곡)", plain):
