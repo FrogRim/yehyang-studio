@@ -18,7 +18,7 @@ namespace YehyangStudio
         internal static readonly string[] DefaultModels = { "gpt-6-luna", "gemini-3.5-flash-lite" };
         internal static readonly Regex KeyText = new Regex(@"^[\x21-\x7e]{8,512}$");
         internal static readonly Regex ModelText = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$");
-        private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("YehyangStudio cloud chat key v1");
+        private const string Entropy = "YehyangStudio cloud chat key v1 ";
 
         internal static bool HasKey(string folder)
         {
@@ -39,7 +39,8 @@ namespace YehyangStudio
             Replace(FilePath.Combine(folder, ConfigFile), new UTF8Encoding(false).GetBytes(config));
             if (key != null)
                 Replace(FilePath.Combine(folder, KeyFile),
-                    ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Entropy, DataProtectionScope.CurrentUser));
+                    ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(Entropy + provider),
+                        DataProtectionScope.CurrentUser));
         }
 
         internal static void Delete(string folder)

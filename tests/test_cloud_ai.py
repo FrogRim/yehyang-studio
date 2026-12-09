@@ -141,23 +141,42 @@ class CloudChatTest(unittest.TestCase):
         self.assertEqual((self.hosts, self.server.requests), ([], []))
 
     @unittest.skipUnless(os.name == "nt", "Windows DPAPI")
-    def test_key_protected_by_dotnet_for_this_windows_user_is_read(self):
+    def test_key_protected_by_dotnet_opens_only_for_this_user_and_its_company(self):
         with tempfile.TemporaryDirectory() as folder:
-            target = Path(folder) / cloud_ai.KEY_FILE
+            target, config = Path(folder) / cloud_ai.KEY_FILE, Path(folder) / cloud_ai.CONFIG_FILE
             script = ("Add-Type -AssemblyName System.Security; "
-                      f"$entropy = [Text.Encoding]::UTF8.GetBytes('{cloud_ai.ENTROPY.decode()}'); "
+                      "$entropy = [Text.Encoding]::UTF8.GetBytes($env:KEY_ENTROPY); "
                       "$data = [Text.Encoding]::UTF8.GetBytes('sk-dpapi-0123456789'); "
                       "$blob = [Security.Cryptography.ProtectedData]::Protect($data, $entropy, 'CurrentUser'); "
                       "[IO.File]::WriteAllBytes($env:KEY_TARGET, $blob)")
             subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], check=True,
-                           timeout=120, env={**os.environ, "KEY_TARGET": str(target)})
-            (Path(folder) / cloud_ai.CONFIG_FILE).write_text('{"provider": "gemini"}', encoding="utf-8")
+                           timeout=120, env={**os.environ, "KEY_TARGET": str(target),
+                                             "KEY_ENTROPY": cloud_ai.ENTROPY + "gemini"})
+            config.write_text('{"provider": "gemini"}', encoding="utf-8")
             self.assertNotIn(b"sk-dpapi", target.read_bytes())
             with patch.dict(os.environ, {"CHURCH_SETTINGS": folder}):
                 self.assertEqual(cloud_ai.stored(), ("gemini", "gemini-3.5-flash-lite", "sk-dpapi-0123456789"))
+                config.write_text('{"provider": "openai"}', encoding="utf-8")
+                answer = self.ask()
+                self.assertIn("키를 다시 저장", answer["message"])
+                self.assertIn("PC의 AI로 처리했습니다", answer["message"])
+                self.assertEqual((self.hosts, self.server.requests), ([], []))
+                config.write_text('{"provider": "gemini"}', encoding="utf-8")
                 target.write_bytes(b"not protected by this user")
                 with self.assertRaisesRegex(cloud_ai.CloudError, "키를 다시 저장"):
                     cloud_ai.stored()
+
+    def test_after_a_refused_key_the_pc_model_still_edits(self):
+        self.use_key()
+        self.server.reply = (401, {"error": {"message": "invalid key"}})
+        with patch("church.local_ai.installed", return_value=True), \
+             patch("church.local_ai.canonical", return_value={"canonical": "앞 2초 빼줘", "question": ""}):
+            answer = self.ask()
+        self.assertEqual(answer["type"], "edit", answer)
+        self.assertEqual(project.apply(self.project, answer["ops"], 2)["clips"][0]["start"], 2)
+        self.assertIn("키를 받아들이지 않았습니다", answer["message"])
+        self.assertIn("PC의 AI로 처리했습니다", answer["message"])
+        self.assertEqual(len(self.server.requests), 1)
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ PROVIDERS = {
 }
 CONFIG_FILE = "cloud-chat.json"
 KEY_FILE = "cloud-chat.key"
-ENTROPY = "YehyangStudio cloud chat key v1".encode("utf-8")
+ENTROPY = "YehyangStudio cloud chat key v1 "
 TIMEOUT = 20
 LIMIT = 256 * 1024
 SCHEMA = {"type": "object", "properties": {"canonical": {"type": "string"}, "question": {"type": "string"}},
@@ -42,14 +42,14 @@ def stored():
         raise CloudError("인터넷 AI 설정을 읽지 못했습니다. 파일 → 인터넷 AI 설정에서 다시 저장해 주세요.") from exc
     if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][\w.\-]{0,63}", model, re.ASCII):
         raise CloudError("인터넷 AI 모델 이름이 올바르지 않습니다. 파일 → 인터넷 AI 설정에서 다시 저장해 주세요.")
-    return provider, model, _unprotect(secret)
+    return provider, model, _unprotect(secret, provider)
 
 
 class _Blob(ctypes.Structure):
     _fields_ = [("size", ctypes.c_uint32), ("data", ctypes.c_void_p)]
 
 
-def _unprotect(secret):
+def _unprotect(secret, provider):
     failure = CloudError("저장된 인터넷 AI 키를 열 수 없습니다. 파일 → 인터넷 AI 설정에서 키를 다시 저장해 주세요.")
     if os.name != "nt" or not secret:
         raise failure
@@ -59,11 +59,12 @@ def _unprotect(secret):
     crypt32.CryptUnprotectData.restype = ctypes.c_int
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
     kernel32.LocalFree.restype = ctypes.c_void_p
-    source, mix = ctypes.create_string_buffer(secret, len(secret)), ctypes.create_string_buffer(ENTROPY, len(ENTROPY))
+    entropy = (ENTROPY + provider).encode("utf-8")
+    source, mix = ctypes.create_string_buffer(secret, len(secret)), ctypes.create_string_buffer(entropy, len(entropy))
     result = _Blob()
     ui_forbidden = 0x1
     if not crypt32.CryptUnprotectData(ctypes.byref(_Blob(len(secret), ctypes.cast(source, ctypes.c_void_p))), None,
-                                      ctypes.byref(_Blob(len(ENTROPY), ctypes.cast(mix, ctypes.c_void_p))),
+                                      ctypes.byref(_Blob(len(entropy), ctypes.cast(mix, ctypes.c_void_p))),
                                       None, None, ui_forbidden, ctypes.byref(result)):
         raise failure
     try:
