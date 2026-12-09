@@ -136,6 +136,10 @@ try {
     Pump
     Check (Near (Get-Field $first 'viewStart') 6 1e-6) 'Moving the scroll bar scrolls the timeline.'
     Check (Near ([Windows.Controls.Canvas]::GetLeft((Scene-Piece $first))) (-6 * $scale) 0.5) 'Clips move left by the scrolled time.'
+    $tracks.UpdateLayout()
+    $label = (Scene-Piece $first).Content.Children | Where-Object { $_ -is [Windows.Controls.TextBlock] } | Select-Object -First 1
+    $labelX = $label.TranslatePoint([Windows.Point]::new(0, 0), $tracks).X
+    Check (($labelX -ge 0) -and ($labelX -le 40)) 'The clip name stays at the left edge of the view when the clip start is scrolled out.'
 
     Call $first 'Seek' @([double]18, $false) | Out-Null
     Pump

@@ -1301,7 +1301,8 @@ namespace YehyangStudio
                 Data item = lane.Items[i];
                 double at = TrackStart(item), end = TrackEnd(item);
                 if (end <= at || end < first || at > last) continue;
-                double itemWidth = Math.Max(1,(end-at) * scale - 1);
+                double left = TimeToX(at), itemWidth = Math.Max(1,(end-at) * scale - 1);
+                double hidden = Math.Max(0,-left), shown = itemWidth - hidden;
                 string id = Values.Str(item,"id"), shortName = TrackName(lane,item);
                 bool chosen = lane.Kind == "scene" && id.Length > 0 && selected == id;
                 string detail = shortName + "   " + TimeDetail(at) + " – " + TimeDetail(end);
@@ -1309,11 +1310,11 @@ namespace YehyangStudio
                     Background = Theme(lane.Palette + "Clip"), Foreground = Theme("Ink"), BorderBrush = Theme(chosen ? "Accent" : lane.Palette + "Edge"),
                     BorderThickness = chosen ? new Thickness(1.6) : new Thickness(1,1,0,0), IsTabStop = itemWidth >= 4,
                     ToolTip = detail + "\n" + (lane.Kind == "scene" ? "가운데를 끌어 순서 변경 · 양끝을 끌어 길이 조절" : "가운데를 끌어 이동 · 양끝을 끌어 길이 조절") };
-                if (itemWidth > 15) piece.Content = PieceContent(lane,item,shortName,itemWidth);
+                if (shown > 15) piece.Content = PieceContent(lane,item,shortName,shown,hidden);
                 AutomationProperties.SetName(piece,lane.Name + " " + detail);
                 int index = lane.Kind == "caption" ? captions.IndexOf(item) : i;
                 BindTrackPiece(piece,lane,item,index,top+2);
-                Canvas.SetLeft(piece,TimeToX(at)); Canvas.SetTop(piece,top+2); Panel.SetZIndex(piece,2);
+                Canvas.SetLeft(piece,left); Canvas.SetTop(piece,top+2); Panel.SetZIndex(piece,2);
                 tracks.Children.Add(piece);
                 // A diagonal is drawn only across an actual transition overlap.
                 if (lane.Kind == "scene" && i > 0 && TrackEnd(lane.Items[i-1]) > at)
@@ -1335,9 +1336,9 @@ namespace YehyangStudio
             return name.Length == 0 ? lane.Name : name;
         }
 
-        private FrameworkElement PieceContent(TrackLane lane, Data item, string name, double width)
+        private FrameworkElement PieceContent(TrackLane lane, Data item, string name, double width, double hidden)
         {
-            var parts = new DockPanel { LastChildFill = true, ClipToBounds = true, Margin = new Thickness(4,0,3,0) };
+            var parts = new DockPanel { LastChildFill = true, ClipToBounds = true, Margin = new Thickness(4 + hidden,0,3,0) };
             if (width >= 64 && lane.Kind == "scene" && Values.Str(item,"kind") == "image")
             {
                 var source = TrackThumbnail(Values.Str(item,"path"));
