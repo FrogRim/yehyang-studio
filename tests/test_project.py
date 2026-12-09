@@ -239,6 +239,15 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual([(r['name'], r['at']) for r in timeline(busy)], [('A.mp4', 0), ('B.mp4', 4.5), ('환영.png', 5.3)])
         self.assertEqual(len(busy['transitions']), 1)
 
+    def test_picture_added_where_a_dissolve_was_split_blends_into_the_next_scene(self):
+        original = apply(empty_project(), [clip('A', 5), clip('B', 4), {'op': 'transition', 'left': 1, 'duration': 1}])
+        for edge in (4, 5):
+            with self.subTest(edge=edge):
+                rows = timeline(apply(original, [{'op': 'split', 'at': edge}, dict(PHOTO, at=edge, dissolve=0.5)]))
+                photo = [r['name'] for r in rows].index('환영.png')
+                self.assertEqual((rows[photo]['at'], rows[photo]['end'], rows[photo + 1]['name'], rows[photo + 1]['at'],
+                                  rows[-1]['end']), (4.5, 9.5, 'B.mp4', 9, 13))
+
     def test_explicit_clip_remove_keeps_neighbor_source_and_closes_only_lost_time(self):
         original = apply(empty_project(), [clip('A', 5), clip('B', 6), clip('C', 4),
                                            {'op': 'transition', 'left': 1, 'duration': 1},

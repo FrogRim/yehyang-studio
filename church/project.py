@@ -465,6 +465,8 @@ def _retime_captions(project, before):
 def _insertion(rows, at):
     for index, row in enumerate(rows):
         if at <= (rows[index - 1]['end'] if index else row['at']) + FRAME:
+            while index and index + 1 < len(rows) and rows[index + 1]['at'] <= rows[index]['at'] + EPSILON:
+                index += 1
             return index, None
         if at < (rows[index + 1]['at'] if index + 1 < len(rows) else row['end']) - FRAME:
             return index, at
