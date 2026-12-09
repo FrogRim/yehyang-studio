@@ -140,6 +140,27 @@ class KoreanChatTest(unittest.TestCase):
     def test_no_need_to_add_music_changes_nothing(self):
         self.assertEqual(chat.interpret("음악을 넣을 필요 없어", worship(), 1500), {"type": "reply", "message": "알겠습니다."})
 
+    def test_wanting_to_cut_a_range_is_one_request(self):
+        for text, ops in {"13분부터 14분까지 지우고 싶어": [{"op": "delete_range", "start": 780, "end": 840}],
+                          "앞 1분은 버리고 싶어": [{"op": "delete_range", "start": 0, "end": 60}]}.items():
+            with self.subTest(text=text):
+                self.assertEqual(chat.interpret(text, worship(), 1500).get("ops"), ops)
+
+    def test_more_seconds_from_the_same_side_are_cut_from_what_is_left(self):
+        for text in ("앞 3초 자르고 앞 2초 더 잘라줘", "앞 3초 지우고 앞 2초 더 지워줘"):
+            with self.subTest(text=text):
+                answer = chat.interpret(text, worship(), 1500)
+                opening = project.apply(worship(), answer.get("ops", []), 1500)["clips"][0]
+                self.assertEqual((opening["start"], opening["duration"]), (5, 55), answer)
+
+    def test_no_need_to_use_or_include_a_part_is_passed_on_not_declined(self):
+        with patch("church.chat._model_request", return_value={"type": "reply", "message": "AI"}) as model:
+            for text in ("처음 1분은 사용할 필요 없어", "이 부분은 포함할 필요 없어"):
+                with self.subTest(text=text):
+                    self.assertEqual(chat.interpret(text, worship(), 1500)["message"], "AI")
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(chat.interpret("자막을 삭제할 필요 없어", worship(), 1500), {"type": "reply", "message": "알겠습니다."})
+
     def test_sound_and_screen(self):
         cases = {
             "배경음악 볼륨을 25%로 낮춰줘": 0.25,

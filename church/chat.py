@@ -58,7 +58,7 @@ _COMPOUND = re.compile(
     r"|(?<=(?:넣고))\s+(?=\S)|(?<=(?:빼고))\s+(?=\S)"
     r"|(?<=(?:자르고))\s+(?=\S)|(?<=(?:낮추고))\s+(?=\S)"
     r"|(?<=(?:줄이고))\s+(?=\S)|(?<=(?:남기고))\s+(?=\S)"
-    r"|(?<=버리고|지우고|없애고|날리고)\s+(?=\S)"
+    r"|(?<=버리고|지우고|없애고|날리고)\s+(?=\S)(?!싶)"
     r"|(?<=한)\s+(?:후|다음)(?:에)?\s+"
 )
 
@@ -937,6 +937,8 @@ def _canonical_plan(answer, text, project, position, selected, history):
 
 
 def _cuts(clauses, project, position, selected, history):
+    if any(_has(r"(?:초|분)\s*(?:만|정도|쯤)?\s*더(?![가-힣])", _mask(clause)) for clause in clauses):
+        return None
     ranges, recent = [], list(history or [])
     for clause in clauses:
         result = _rules(clause, project, position, selected, recent)
@@ -1018,7 +1020,8 @@ def interpret(text, project, position, selected=None, history=None, *, state=Non
     wording = first if lyric_plan else _mask(text)
     considering = _has(r"어때|어떨|나을까|괜찮을까|좋을까|(?:너무\s*)?(?:작|클|크|짧|길|많|적)을?까|할까|해야\s*할지|하는\s*게\s*좋|(?:면|다면).{0,16}(?:될까|괜찮|좋겠|되나)", wording)
     declines = _has(r"(?:^|\s)안\s*(?:할|하겠|해|자르|자를|잘라|나눌|넣|빼|뺄|지울|지우|지워|삭제|줄일|낮출|바꿀|옮길|끄|끌|저장|내보낼|적용)|[가-힣]+지\s*않"
-                    r"|(?:할|넣을|자를|나눌|뺄|지울|없앨|줄일|낮출|바꿀|옮길|붙일)\s*필요(?:는|가|도)?\s*없(?!이)", wording)
+                    r"|(?:(?:삭제|추가|편집|수정|변경|조절|조정|저장)\s*할|넣을|자를|나눌|뺄|지울|없앨|줄일|낮출|바꿀|옮길|붙일)"
+                    r"\s*필요(?:는|가|도)?\s*없(?!이)", wording)
     if declines:
         return _reply("알겠습니다.")
     if considering:
