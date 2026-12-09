@@ -347,7 +347,7 @@ class ManualServiceTest(unittest.TestCase):
         )
         self.assertEqual([t["duration"] for t in added["project"]["transitions"]], [0.5, 0.5, 0.5])
         self.assertEqual(added["position"], 10.5)
-        self.assertIn("1.50초", added["message"])
+        self.assertEqual(added["message"], "자료 2개를 1.5초 위치에 넣었습니다.")
         part = self.call(
             "import", paths=[str(self.video)], position=added["position"], srcStart=1, srcEnd=3
         )
@@ -357,6 +357,13 @@ class ManualServiceTest(unittest.TestCase):
         self.assertEqual(part["position"], 12)
         self.call("undo")
         self.assertEqual([r["start"] for r in self.call("undo")["timeline"]], [0])
+
+    def test_split_button_inside_a_dissolve_splits_at_the_nearer_end(self):
+        self.call("import", paths=[str(self.video)])
+        self.call("import", paths=[str(self.photo)], position=4)
+        split = self.call("split", position=3.6)
+        self.assertEqual([(r["at"], r["end"]) for r in split["timeline"]], [(0, 3.5), (3.5, 4), (3.5, 8.5)])
+        self.assertEqual((split["message"], split["position"]), ("3.5초에서 장면을 나눴습니다.", 3.5))
 
     def test_srt_appends_once_and_lyric_alignment_uses_source_and_timeline_times(self):
         self.call("import", paths=[str(self.video), str(self.music)])

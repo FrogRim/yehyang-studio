@@ -28,6 +28,7 @@ _TIMES = re.compile(rf"{_CLOCK}|(?:{_UNIT})(?:\s*(?:{_UNIT}))*")
 _ORD = rf"(?:{_NUMBER})\s*(?:번\s*째|번째|번|째)|첫(?=\s*(?:장면|영상|클립|사진|자막|음악|곡|후보))"
 _MUSIC = r"음악|배경음|배경\s*소리|반주|찬양|노래|브금|bgm"
 _CLIP = r"장면|클립|영상|사진"
+_HERE = rf"여기|(?:현재|지금)(?!\s*(?:{_CLIP}))|재생\s*(?:위치|막대|헤드)"
 _SOUND = r"소리|음량|볼륨|오디오|음소거|뮤트|조용|음성|목소리"
 _DELETE = r"자르|잘라|제거|빼|삭제|지우|지워|없애|도려|걷어|덜어|버리|버려|날려"
 _KEEP = r"남기|남겨|유지|살려|시작하|시작해|시작되|부터\s*시작\b|끝나게|끝내|만\s*(?:쓰자|써|쓰고|사용)"
@@ -116,6 +117,11 @@ def _ref(text, noun):
         return _ordinals(prefix.group())[0]
     named = re.search(rf"(?:{noun})\s*(?:#\s*)?(\d+)\s*(?:번(?!\s*째))?(?![\d:.]|\s*(?:초|분|%|퍼센트|번째))", text)
     return int(named[1]) if named else None
+
+
+def _object(words):
+    final = words[-1]
+    return words + ("을" if "가" <= final <= "힣" and (ord(final) - ord("가")) % 28 else "를")
 
 
 def _reply(message):
@@ -303,7 +309,7 @@ def _caption(text, masked, quotes, times, project, position):
         end = min(at + 3, edits.duration(project))
     if end <= at:
         return _reply("자막을 넣을 구간으로 재생 위치를 옮기거나 시작과 끝 시간을 알려 주세요.")
-    return _edit(f"{at:g}초부터 {end:g}초까지 자막을 넣었습니다.",
+    return _edit(f"{edits.time_text(at)}부터 {edits.time_text(end)}까지 자막을 넣었습니다.",
                  {"op": "add_caption", "at": at, "end": end, "text": words})
 
 
@@ -344,11 +350,11 @@ def _fades(text, times, project, clip, music):
         ops.append({"op": "video_fade", **({"clip": clip} if clip and scoped else {}), **fields})
     labels = []
     if fade_in:
-        labels.append(f"페이드인 {fields['fade_in']:g}초")
+        labels.append(f"페이드인 {edits.time_text(fields['fade_in'])}")
     if fade_out:
-        labels.append(f"페이드아웃 {fields['fade_out']:g}초")
+        labels.append(f"페이드아웃 {edits.time_text(fields['fade_out'])}")
     target = "화면과 음악" if both_tracks else "음악" if music else "화면"
-    return _edit(f"{target}에 {', '.join(labels)}를 적용했습니다.", *ops)
+    return _edit(f"{target}에 {_object(', '.join(labels))} 적용했습니다.", *ops)
 
 
 def _volume(text, project, music, clip):
@@ -455,7 +461,7 @@ def _cut(text, times, project, position, clip):
     left, right = span
     # '마지막 장면의 앞 2초' selects the last scene and its beginning independently.
     range_text = re.sub(rf"(?:맨\s*(?:앞|뒤|끝)|처음|마지막)\s*(?:{_CLIP})", "", text) if scoped else text
-    here = _has(rf"여기|(?:현재|지금)(?!\s*(?:{_CLIP}))|재생\s*(?:위치|막대|헤드)", text)
+    here = _has(_HERE, text)
     absolute = _has(r"타임라인|프로젝트\s*기준", text)
     if split or (delete and len(times) == 1 and _has(r"(?:초|분|\d)\s*(?:에서|에\s|지점)", text)):
         if len(times) > 1:
@@ -464,7 +470,8 @@ def _cut(text, times, project, position, clip):
         if not left < at < right:
             return _reply("분할할 장면 안의 위치를 골라 주세요.")
         fields = {"clip": scoped} if scoped else {}
-        return _edit(f"{at:g}초에서 장면을 나눴습니다.", {"op": "split", "at": at, **fields})
+        at = edits.seam_edge(project, at, scoped)
+        return _edit(f"{edits.time_text(at)}에서 장면을 나눴습니다.", {"op": "split", "at": at, **fields})
     if not edits.duration(project):
         return _reply("먼저 영상이나 사진을 추가해 주세요.")
     if len(times) >= 2:
@@ -484,7 +491,8 @@ def _cut(text, times, project, position, clip):
         elif _has(r"앞|처음|도입|시작\s*부분", range_text):
             start, end = left, left + value
         elif here and delete and not keep:
-            return _edit(f"{value:g}초에서 장면을 나눴습니다.", {"op": "split", "at": value})
+            value = edits.seam_edge(project, value)
+            return _edit(f"{edits.time_text(value)}에서 장면을 나눴습니다.", {"op": "split", "at": value})
         else:
             return _reply("어느 구간을 자를까요? 예를 들어 앞 3초를 빼줘, 또는 5초에서 나눠줘.")
     elif delete and _has(_CLIP, text) and clip:
@@ -493,9 +501,9 @@ def _cut(text, times, project, position, clip):
     else:
         return None
     if scoped and not left <= start < end <= right + 0.0001:
-        return _reply(f"이 장면의 길이는 {right - left:g}초입니다. 장면 안에서 사용할 구간을 알려 주세요.")
+        return _reply(f"이 장면의 길이는 {edits.time_text(right - left)}입니다. 장면 안에서 사용할 구간을 알려 주세요.")
     if not 0 <= start < end <= edits.duration(project) + 0.0001:
-        return _reply(f"구간은 0초부터 {edits.duration(project):g}초 사이에서 시작이 끝보다 앞서야 합니다.")
+        return _reply(f"구간은 0초부터 {edits.time_text(edits.duration(project))} 사이에서 시작이 끝보다 앞서야 합니다.")
     if scoped:
         if delete and not keep and start == left and end == right:
             return _edit(f"{scoped}번 장면을 뺐습니다.", {"op": "remove_clip", "clip": scoped})
@@ -514,10 +522,12 @@ def _cut(text, times, project, position, clip):
             return _reply("이 구간은 이웃 장면과 전환 중입니다. 한 장면만 자르려면 먼저 그 사이의 전환을 빼 주세요.")
         if keep:
             ops = [{"op": "delete_range", "start": a, "end": b} for a, b in cuts]
-            return _edit(f"{scoped}번 장면에서 {start - left:g}초부터 {end - left:g}초까지 사용했습니다.", *ops)
+            return _edit(f"{scoped}번 장면에서 {edits.time_text(start - left)}부터 "
+                         f"{edits.time_text(end - left)}까지 사용했습니다.", *ops)
     op = "keep_range" if keep else "delete_range"
     verb = "남겼습니다" if keep else "뺐습니다"
-    return _edit(f"{start:g}초부터 {end:g}초까지의 구간을 {verb}.",
+    start, end = edits.seam_edge(project, start), edits.seam_edge(project, end)
+    return _edit(f"{edits.time_text(start)}부터 {edits.time_text(end)}까지의 구간을 {verb}.",
                  {"op": op, "start": start, "end": end})
 
 
@@ -616,7 +626,7 @@ def _tool_dialog(text):
     return None
 
 
-def _transition(text, times, project, clip):
+def _transition(text, times, project, clip, seam):
     if not _has(_TRANSITIONS, text):
         return None
     if _has(_WIPE, text) and not _has(r"전환|와이프|닦기|장면|밀리", text):
@@ -652,7 +662,7 @@ def _transition(text, times, project, clip):
     if len(times) > 1 or cut and times and times[0] > 0 and not _has(r"없애|제거|지워|빼|취소", text):
         return _reply("바로 전환은 0초입니다. 시간을 두고 전환하려면 방식과 길이 하나를 골라 주세요.")
     style = next(iter(styles), None)
-    left = refs[0] if refs else (min(clip, count - 1) if clip else 1)
+    left = refs[0] if refs else seam or (min(clip, count - 1) if clip else 1)
     right = refs[1] if len(refs) > 1 else left + 1
     if _has(r"직전|앞\s*장면과|이전\s*장면", text) and not refs and clip:
         left, right = clip - 1, clip
@@ -673,8 +683,8 @@ def _transition(text, times, project, clip):
     if not length:
         return _edit(f"{destination}에 바로 전환을 적용했습니다.", *ops)
     label = _TRANSITION_LABEL.get(style, "전환")
-    length_label = "" if apply_all and not times else f" {length:g}초"
-    return _edit(f"{destination}에 {label}{length_label}를 적용했습니다.", *ops)
+    length_label = "" if apply_all and not times else f" {edits.time_text(length)}"
+    return _edit(f"{destination}에 {_object(label + length_label)} 적용했습니다.", *ops)
 
 
 def _rules(text, project, position, selected, history):
@@ -729,7 +739,8 @@ def _rules(text, project, position, selected, history):
             return _reply("몇 번째 음악을 뺄까요?")
         return _edit("음악을 뺐습니다.", {"op": "remove_music", **({"music": ref} if ref else {})})
     clip = _clip_index(masked, project, position, selected)
-    trans = _transition(masked, times, project, clip)
+    seam = edits.seam_at(project, position) if _has(_HERE, masked) else None
+    trans = _transition(masked, times, project, clip, seam)
     if trans:
         return trans
     fades = _fades(masked, times, project, clip, music)
@@ -737,7 +748,7 @@ def _rules(text, project, position, selected, history):
         return fades
     if music and _has(r"추가|삽입|넣|깔아|깔고|불러|가져|붙여|붙이|틀어", masked):
         at = times[0] if times else 0 if _has(r"처음부터|시작부터|영상\s*전체|전체에|맨\s*앞", masked) else position
-        return _action("music", f"{at:g}초에 넣을 음악 파일을 선택해 주세요.", at=at)
+        return _action("music", f"{edits.time_text(at)}에 넣을 음악 파일을 선택해 주세요.", at=at)
     volume = _volume(masked, project, music, clip)
     if volume:
         return volume
@@ -756,10 +767,10 @@ def _rules(text, project, position, selected, history):
         return order
     if times and _has(r"이동|옮겨|가줘|가\s*줘|가자|보여\s*줘|찾아\s*가", masked) and not _has(_DELETE + "|" + _KEEP, masked):
         at = times[0]
-        return _action("seek", f"{at:g}초로 이동합니다.", at=at)
+        return _action("seek", f"{edits.time_text(at)} 위치로 이동합니다.", at=at)
     if not times and _has(r"(?:처음|맨\s*앞|끝|마지막)(?:으?로|에)\s*(?:이동|가\s*줘|가자)", masked):
         at = edits.duration(project) if _has(r"끝|마지막", masked) else 0
-        return _action("seek", f"{at:g}초로 이동합니다.", at=at)
+        return _action("seek", f"{edits.time_text(at)} 위치로 이동합니다.", at=at)
     return _cut(masked, times, project, position, clip)
 
 

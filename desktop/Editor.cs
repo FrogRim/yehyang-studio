@@ -1754,7 +1754,7 @@ namespace YehyangStudio
         private async Task DeleteRange()
         {
             if (busy || !ready || candidateMode || !HasRange()) return;
-            double start = Math.Max(0, RoundTime(markIn)), end = Math.Min(duration, RoundTime(markOut));
+            double start = Math.Max(0, RoundTime(markIn)), end = Math.Min(duration, RoundTime(markOut)), before = duration;
             PauseHere();
             position = start; SetClock(); DrawHead();
             var result = await Work("edit", Values.Fields("operations",
@@ -1762,7 +1762,7 @@ namespace YehyangStudio
                 "revision", revision, "position", start), false);
             if (closed) return;
             if (result == null) { if (duration > 0) Seek(position, false); return; }
-            Status("선택한 구간 " + SecondsText(end - start) + "초를 지웠습니다. 되돌리려면 [되돌리기]를 누르세요.");
+            Status("선택한 구간 " + SecondsText(RoundTime(before - duration)) + "초를 지웠습니다. 되돌리려면 [되돌리기]를 누르세요.");
         }
 
         private double SnapTime(double at, List<double> guides)

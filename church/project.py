@@ -105,6 +105,38 @@ def duration(project):
     return round(max(ends), 9)
 
 
+def time_text(seconds):
+    hours, rest = divmod(round(seconds, 2), 3600)
+    minutes, rest = divmod(rest, 60)
+    rest = round(rest, 2)
+    parts = [f'{int(hours)}시간'] if hours else []
+    if minutes:
+        parts.append(f'{int(minutes)}분')
+    if rest or not parts:
+        parts.append(f'{rest:g}초')
+    return ' '.join(parts)
+
+
+def seam_at(project, at):
+    rows = timeline(project)
+    return next((number for number, (left, right) in enumerate(zip(rows, rows[1:]), 1)
+                 if right['at'] + EPSILON < at < left['end'] - EPSILON), None)
+
+
+def seam_edge(project, at, clip=None):
+    number = seam_at(project, at)
+    if number is None:
+        return at
+    rows = timeline(project)
+    edges = (rows[number]['at'], rows[number - 1]['end'])
+    if clip is not None:
+        row = _item(rows, clip, '장면')
+        inside = [edge for edge in edges if row['at'] + EPSILON < edge < row['end'] - EPSILON]
+        if len(inside) == 1:
+            return inside[0]
+    return edges[0] if at - edges[0] < edges[1] - at else edges[1]
+
+
 def _validate_asset(asset, *, music):
     if not isinstance(asset, dict):
         raise EditError('원본 자료의 형식을 확인해 주세요.')
@@ -245,10 +277,9 @@ def _slice(asset, offset, length, new_id):
 
 
 def _split(project, op, position):
-    at = _number(op.get('at', position), '분할 위치')
-    rows = timeline(project)
-    _check_transition_edge(rows, at)
     selector = op.get('clip')
+    at = seam_edge(project, _number(op.get('at', position), '분할 위치'), selector)
+    rows = timeline(project)
     if selector is None:
         interior = [row for row in rows if row['at'] + EPSILON < at < row['end'] - EPSILON]
         if len(interior) != 1:
@@ -278,12 +309,6 @@ def _split(project, op, position):
             captions.append({**caption, 'end': at})
         captions.append({**caption, 'at': max(at, caption['at']), 'scene_anchor': new_id})
     project['captions'] = sorted(captions, key=lambda item: item['at'])
-
-
-def _check_transition_edge(rows, point):
-    for left, right in zip(rows, rows[1:]):
-        if right['at'] + EPSILON < point < left['end'] - EPSILON:
-            raise EditError(f'이 위치에서는 두 장면이 전환 중입니다. {right["at"]:g}초 또는 {left["end"]:g}초에서 잘라 주세요.')
 
 
 def _ranges_with_offsets(ranges):
@@ -345,10 +370,11 @@ def _crop(project, op, *, keep):
     end = _number(op.get('end'), '편집 끝 위치', maximum=whole)
     if end - start <= EPSILON:
         raise EditError('편집 끝 위치는 시작 위치보다 뒤여야 합니다.')
+    start, end = seam_edge(project, start), seam_edge(project, end)
+    if end - start <= EPSILON:
+        raise EditError('고른 구간이 두 장면이 겹치는 부분 안에 있습니다. 구간을 더 넓게 골라 주세요.')
     ranges = [(start, end)] if keep else [(0.0, start), (end, whole)]
     rows = timeline(project)
-    _check_transition_edge(rows, start)
-    _check_transition_edge(rows, end)
     original_clips = project['clips']
     clips, transitions, used, scene_ids = [], [], set(), []
     for left_edge, right_edge, _ in _ranges_with_offsets(ranges):
@@ -570,7 +596,7 @@ def _resize(item, op):
         limit = op.get('source_duration', item.get('source_duration', old_start + max(old_duration, item.get('fit_duration', 0))))
         limit = _number(limit, '원본 재생 시간', positive=True)
         if start + length > limit + EPSILON:
-            raise EditError(f'원본 끝({limit:g}초)을 넘을 수 없습니다.')
+            raise EditError(f'원본 끝({time_text(limit)})을 넘을 수 없습니다.')
         item['source_duration'] = limit
     if start != old_start or length != old_duration:
         item.update(start=start, duration=length)

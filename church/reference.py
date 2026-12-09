@@ -34,7 +34,7 @@ def analyze(path):
     )})
     cuts = [at for at in times if 0 < at < visual_end]
     result = {"cuts": len(cuts), "duration": round(duration, 3), "typical": None}
-    summary = f"참고 영상은 {duration:g}초이고, 뚜렷한 화면 변화가 {len(cuts)}곳에서 감지됐습니다."
+    summary = f"참고 영상은 {project.time_text(duration)}이고, 뚜렷한 화면 변화가 {len(cuts)}곳에서 감지됐습니다."
     if len(cuts) < 2:
         result["message"] = summary + " 사진 길이를 정할 만큼 장면이 자주 바뀌지 않았습니다."
         return result
@@ -42,7 +42,7 @@ def analyze(path):
     spans = [right - left for left, right in zip(edges, edges[1:])]
     typical = round(median(spans), 3)
     result.update(typical=typical, message=(
-        f"{summary} 장면 길이의 중앙값은 {typical:g}초, 평균은 {mean(spans):.2f}초입니다. "
+        f"{summary} 장면 길이의 중앙값은 {project.time_text(typical)}, 평균은 {project.time_text(mean(spans))}입니다. "
         "이 속도를 쓰려면 ‘참고 영상처럼 사진 길이를 맞춰줘’라고 말씀해 주세요."
     ))
     return result
@@ -85,7 +85,7 @@ def match_photos(document, stats):
         if abs(clip["duration"] - length) <= project.EPSILON:
             continue
         if clip.get("envelope") or max(clip.get("fade_in", 0), clip.get("fade_out", 0)) > length:
-            raise ValueError(f"‘{clip['name']}’의 페이드 구간을 먼저 조정해 주세요. 참고 장면은 {length:g}초입니다.")
+            raise ValueError(f"‘{clip['name']}’의 페이드 구간을 먼저 조정해 주세요. 참고 장면은 {project.time_text(length)}입니다.")
         clip["duration"] = length
 
     before, after = project.timeline(document), project.timeline(result)
@@ -133,7 +133,7 @@ def request(masked, history=None, get_times=None):
                     or re.search(r"[-−]\s*\d", normalized_range)):
                 return {"type": "reply", "message": asking_bounds + " 예를 들어 ‘참고 영상 2초부터 4초까지 재료로 붙여줘’라고 말씀해 주세요."}
             return {"type": "action", "action": "import", "srcStart": times[0], "srcEnd": times[1],
-                    "message": f"원본 {times[0]:g}초부터 {times[1]:g}초까지 쓸 참고 영상을 선택해 주세요."}
+                    "message": f"원본 {project.time_text(times[0])}부터 {project.time_text(times[1])}까지 쓸 참고 영상을 선택해 주세요."}
         return {"type": "action", "action": "import", "message": "편집 재료로 쓸 영상 파일을 선택해 주세요."}
     match = re.search(r"맞춰|맞추|맞게|적용|바꿔|바꾸|따라\s*해", masked)
     timing = re.search(r"길이|시간|속도|박자|리듬|간격|템포", masked)

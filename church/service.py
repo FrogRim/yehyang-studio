@@ -149,7 +149,7 @@ def _import(directory, state, request, position):
         if ranged:
             begin, end = _number(request["srcStart"]), _number(request["srcEnd"])
             if media["kind"] != "video" or not (0 <= begin < end <= media["duration"]):
-                raise ValueError(f"이 영상에서 가져올 수 있는 범위는 0초부터 {media['duration']:.2f}초까지입니다.")
+                raise ValueError(f"이 영상에서 가져올 수 있는 범위는 0초부터 {edits.time_text(media['duration'])}까지입니다.")
             video.append({"op": "add_clip", "kind": "video", "path": str(path),
                           "start": begin, "duration": end - begin, 'source_duration': media['duration']})
             continue
@@ -174,7 +174,7 @@ def _import(directory, state, request, position):
     commit(directory, state, target)
     if not video:
         return result(state, "changed", f"자료 {len(paths)}개를 타임라인에 추가했습니다.")
-    return result(state, "changed", f"자료 {len(paths)}개를 {start:.2f}초 위치에 넣었습니다.", position=cursor)
+    return result(state, "changed", f"자료 {len(paths)}개를 {edits.time_text(start)} 위치에 넣었습니다.", position=cursor)
 
 
 def _cache_analysis(directory, action, source, query):
@@ -309,7 +309,8 @@ def _boundary(directory, state, intent, at, follow, *, original=None):
     base = native.read_project(_revision_file(directory, original)) if original else state["project"]
     total = edits.duration(base)
     if intent == "preview":
-        return result(state, "seek", f"{at:.2f}초로 이동합니다.", position=at)
+        return result(state, "seek", f"{edits.time_text(at)} 위치로 이동합니다.", position=at)
+    at = edits.seam_edge(base, at)
     op = {"keep_from": {"op": "keep_range", "start": at, "end": total},
           "keep_until": {"op": "keep_range", "start": 0, "end": at},
           "split": {"op": "split", "at": at}}[intent]
@@ -325,10 +326,11 @@ def _boundary(directory, state, intent, at, follow, *, original=None):
     commit(directory, state, target)
     if intent == "keep_from":
         state["last_scene_cut"] = {"revision": state["revision"], "base_file": base_file, "at": at, "after_ops": follow}
-    message = {"keep_from": f"{at:.2f}초부터 남겼습니다.", "keep_until": f"{at:.2f}초까지 남겼습니다.",
-               "split": f"{at:.2f}초에서 나눴습니다."}[intent]
+    point = edits.time_text(at)
+    message = {"keep_from": f"{point}부터 남겼습니다.", "keep_until": f"{point}까지 남겼습니다.",
+               "split": f"{point}에서 나눴습니다."}[intent]
     if follow:
-        message += f" 끝에서 배경 음악만 {follow[0]['fade_out']:g}초 동안 줄였습니다."
+        message += f" 끝에서 배경 음악만 {edits.time_text(follow[0]['fade_out'])} 동안 줄였습니다."
     return result(state, "changed", message, position=0 if intent == "keep_from" else at)
 
 
@@ -390,7 +392,7 @@ def _choose(directory, state, index, mode, override=None, captions=None):
     if intent in ("split", "keep_from", "keep_until"):
         return _boundary(directory, state, intent, at, pending.get("after_ops", []))
     state["pending"] = None
-    return result(state, "seek", f"{at:.2f}초로 이동합니다.", position=at)
+    return result(state, "seek", f"{edits.time_text(at)} 위치로 이동합니다.", position=at)
 
 
 def _history_step(state, action):
@@ -653,8 +655,9 @@ def _update(directory, state, request, action, position):
         state["reference"] = stats
         return result(state, message=stats["message"])
     if action == "split":
-        commit(directory, state, edits.apply(state["project"], {"op": "split", "at": position}, position))
-        return result(state, "changed", f"{position:.2f}초에서 장면을 나눴습니다.")
+        at = edits.seam_edge(state["project"], position)
+        commit(directory, state, edits.apply(state["project"], {"op": "split", "at": at}, position))
+        return result(state, "changed", f"{edits.time_text(at)}에서 장면을 나눴습니다.", position=at)
     if action == "open":
         path = _file(request, ".fcproj")
         fingerprint = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -749,7 +752,7 @@ def handle(request):
                 raise
         size = output.stat().st_size
         actual = render.probe(output)["duration"]
-        return result(state, message=f"MP4 영상을 저장했습니다. {output.name} ({actual:g}초)",
+        return result(state, message=f"MP4 영상을 저장했습니다. {output.name} ({edits.time_text(actual)})",
                       output_path=str(output), size_bytes=size, export_duration=actual,
                       export_ratio=settings["ratio"], export_resolution=settings["resolution"],
                       export_quality=settings["quality"])

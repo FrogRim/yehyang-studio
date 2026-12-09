@@ -42,6 +42,20 @@ class KoreanChatTest(unittest.TestCase):
         self.assertEqual(self.edited("8초에서 잘라줘")["clips"][0]["duration"], 8)
         self.assertEqual(project.duration(self.edited("마지막 두 초 빼줘")), 21)
 
+    def test_cut_said_in_minutes_and_seconds_is_answered_in_minutes_and_seconds(self):
+        sermon = project.apply(project.empty_project(), [
+            {"op": "add_clip", "path": "C:/예배/설교.mp4", "kind": "video", "duration": 3000}])
+        answer = chat.interpret("33분 20초부터 35분까지 잘라줘", sermon, 0)
+        self.assertEqual(answer["ops"], [{"op": "delete_range", "start": 2000, "end": 2100}])
+        self.assertEqual(answer["message"], "33분 20초부터 35분까지의 구간을 뺐습니다.")
+        self.assertEqual(chat.interpret("1분 30초에서 나눠줘", sermon, 0)["message"], "1분 30초에서 장면을 나눴습니다.")
+
+    def test_cut_end_inside_a_dissolve_is_reported_where_the_cut_was_made(self):
+        dissolved = project.apply(self.project, {"op": "transition", "left": 1, "duration": 1})
+        answer = chat.interpret("3초부터 9.7초까지 잘라줘", dissolved, 0)
+        self.assertEqual(answer["ops"], [{"op": "delete_range", "start": 3, "end": 10}])
+        self.assertEqual(answer["message"], "3초부터 10초까지의 구간을 뺐습니다.")
+
     def test_delete_middle_preserves_original(self):
         before = self.project["clips"][0]["duration"]
         edited = self.edited("3초부터 5초까지 잘라내 줘")

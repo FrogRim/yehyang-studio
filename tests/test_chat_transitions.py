@@ -34,6 +34,17 @@ class ChatTransitionTest(unittest.TestCase):
                 self.assertEqual(output["transitions"],
                                  [{"left": "clip1", "right": "clip2", "duration": 0.5, "style": direction}])
 
+    def test_here_inside_a_dissolve_means_that_dissolve(self):
+        state = self.edit("1번과 2번 장면 사이에 1초 디졸브")
+        answer = chat.interpret("여기 바로 전환해줘", state, 3.5)
+        self.assertEqual(answer["ops"], [{"op": "transition", "left": 1, "right": 2, "duration": 0.0}])
+
+    def test_minute_long_dissolve_reply_uses_the_particle_for_minutes(self):
+        doc = project.apply(project.empty_project(), [
+            {"op": "add_clip", "kind": "image", "duration": 100, "path": f"C:/media/{i}.png"} for i in range(2)])
+        answer = chat.interpret("1번과 2번 장면 사이에 1분 디졸브", doc, 1)
+        self.assertEqual(answer["message"], "1번과 2번 장면 사이에 디졸브 1분을 적용했습니다.")
+
     def test_changing_existing_style_preserves_length_and_zero_is_a_cut(self):
         state = self.edit("2번과 3번 사이에 0.7초 디졸브 전환")
         state = self.edit("2번과 3번 사이 디졸브 대신 왼쪽 와이프로 바꿔줘", doc=state)

@@ -2,7 +2,7 @@ import json
 import unittest
 from copy import deepcopy
 
-from church.project import EditError, apply, duration, empty_project, picture_duration, timeline, validate
+from church.project import EditError, apply, duration, empty_project, picture_duration, time_text, timeline, validate
 
 
 def clip(name, length):
@@ -56,17 +56,30 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(restored['music'][0]['duration'], 10)
         self.assertEqual(restored['captions'], original['captions'])
 
-    def test_cut_inside_dissolve_requires_boundary_and_keeps_original(self):
+    def test_cut_inside_a_dissolve_moves_to_the_nearer_end_of_the_dissolve(self):
         original = apply(empty_project(), [clip('A', 5), clip('B', 4), {'op': 'transition', 'left': 1, 'duration': 1}])
-        for command in [{'op': 'split', 'at': 4.5}, {'op': 'delete_range', 'start': 1, 'end': 4.3}]:
-            with self.subTest(command=command), self.assertRaisesRegex(EditError, '4초 또는 5초'):
-                apply(original, command)
-        edited = apply(original, {'op': 'split', 'at': 4})
-        self.assertEqual(picture_duration(edited), 8)
-        self.assertEqual(edited['transitions'][0]['left'], edited['clips'][1]['id'])
-        kept = apply(original, {'op': 'keep_range', 'start': 4, 'end': 8})
+        early = apply(original, {'op': 'split', 'at': 4.3})
+        self.assertEqual([(r['at'], r['end']) for r in timeline(early)], [(0, 4), (4, 5), (4, 8)])
+        self.assertEqual(early['transitions'][0]['left'], early['clips'][1]['id'])
+        late = apply(original, {'op': 'split', 'at': 4.8})
+        self.assertEqual([(r['at'], r['end']) for r in timeline(late)], [(0, 5), (4, 5), (5, 8)])
+        scoped = apply(original, {'op': 'split', 'at': 4.3, 'clip': 2})
+        self.assertEqual([(r['at'], r['end']) for r in timeline(scoped)], [(0, 5), (4, 5), (5, 8)])
+        self.assertEqual(picture_duration(apply(original, {'op': 'delete_range', 'start': 1, 'end': 4.3})), 5)
+        kept = apply(original, {'op': 'keep_range', 'start': 4.2, 'end': 8})
         self.assertEqual(duration(kept), 4)
         self.assertEqual(kept['transitions'], original['transitions'])
+
+    def test_range_that_lies_inside_one_dissolve_is_refused(self):
+        original = apply(empty_project(), [clip('A', 5), clip('B', 4), {'op': 'transition', 'left': 1, 'duration': 1}])
+        with self.assertRaisesRegex(EditError, '겹치는'):
+            apply(original, {'op': 'delete_range', 'start': 4.2, 'end': 4.4})
+
+    def test_times_are_written_in_hours_minutes_and_seconds(self):
+        for seconds, text in {0: '0초', 2.5: '2.5초', 4.366666667: '4.37초', 59.999: '1분', 90: '1분 30초',
+                              120: '2분', 2000: '33분 20초', 3725.5: '1시간 2분 5.5초'}.items():
+            with self.subTest(seconds=seconds):
+                self.assertEqual(time_text(seconds), text)
 
     def test_caption_near_start_of_second_scene_follows_that_scene_when_dissolve_changes(self):
         original = apply(empty_project(), [clip('입장', 5), clip('첫 마디', 5), caption(5.1, 5.4)])

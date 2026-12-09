@@ -92,7 +92,7 @@ def _collect(rows, windows):
                     if any(x[0]["clip"] == c["id"] and abs(x[0]["at"]-at) < 0.12 for x in found):
                         continue
                     found.append(({"at": at, "start": max(c["at"], at-0.6), "end": min(c["end"], at+2.2),
-                                   "clip": c["id"], "label": f"{c['name']}  /  {at:.2f}초"},
+                                   "clip": c["id"], "label": f"{c['name']}  /  {project.time_text(at)}"},
                                   frame, c["path"], t, t if photo else b))
                     if len(found) >= 10:
                         return found

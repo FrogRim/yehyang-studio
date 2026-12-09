@@ -235,6 +235,19 @@ try {
     Wait-For { ((Get-Field $first 'revision') -ne $revision) -and -not (Get-Field $first 'busy') } 60 'the delete at the timeline end'
     Check (Near (Get-Field $first 'duration') ($duration - $cut) 0.05) 'Range delete at the timeline end removes the tail.'
 
+    $end = Get-Field $first 'duration'
+    $task = Call $first 'ImportPaths' @([string[]]@($Media), $false, [double]$end)
+    Wait-For { $task.IsCompleted -and -not (Get-Field $first 'busy') } 120 'the import that dissolves from the timeline end'
+    $duration = Get-Field $first 'duration'
+    Call $first 'UserSeek' @([double]($end - 0.4), $false) | Out-Null
+    Press $first 'MarkInButton'
+    Call $first 'UserSeek' @([double]($end + 2), $false) | Out-Null
+    Press $first 'MarkOutButton'
+    $revision = Get-Field $first 'revision'
+    Press $first 'DeleteRangeButton'
+    Wait-For { ((Get-Field $first 'revision') -ne $revision) -and -not (Get-Field $first 'busy') } 60 'the delete that starts inside the dissolve'
+    Check ((Near (Get-Field $first 'duration') ($duration - 2.5) 0.05) -and (Element $first 'Status').Text.Contains(' 2.5')) 'A range that starts inside a dissolve is cut from the nearer end of the dissolve, and the status gives the length actually removed.'
+
     $chat = Element $first 'ChatColumn'
     $chatWidth = $chat.ActualWidth
     Drag-Splitter (Element $first 'ChatSplitter') -150 0

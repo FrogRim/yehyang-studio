@@ -63,7 +63,7 @@ def _edge(text, state, selected):
     delta = nums[0] if extend else -nums[0]
     start = clip["start"] - delta if edge == "head" else clip["start"]
     length = clip["duration"] + delta
-    return chat._edit(f"{clip['name']}의 {'앞' if edge == 'head' else '뒤'}을 {nums[0]:g}초 "
+    return chat._edit(f"{clip['name']}의 {'앞' if edge == 'head' else '뒤'}을 {project.time_text(nums[0])} "
                       + ("늘렸습니다." if extend else "줄였습니다."),
                       {"op": "set_clip", "clip": clip["id"], "start": start, "duration": length})
 
