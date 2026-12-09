@@ -137,6 +137,7 @@ namespace YehyangStudio.Setup
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetPriorityClass(IntPtr process, uint priority);
 
+        private const uint IdlePriorityClass = 0x00000040;
         private const uint ProcessModeBackgroundBegin = 0x00100000;
 
         public Engine(Options value, Action<Status> report, CancellationToken token)
@@ -493,7 +494,9 @@ namespace YehyangStudio.Setup
             EnsurePlain(options.Root);
             Directory.CreateDirectory(options.Root);
             if (logPath == null) logPath = Below(options.Root, "install.log");
-            if (options.Quiet && options.Update && !SetPriorityClass(GetCurrentProcess(), ProcessModeBackgroundBegin))
+            // Windows resets the priority class to normal when a process enters background mode, so the idle class is set after it.
+            if (options.Quiet && options.Update && !(SetPriorityClass(GetCurrentProcess(), ProcessModeBackgroundBegin)
+                && SetPriorityClass(GetCurrentProcess(), IdlePriorityClass)))
                 Log("BACKGROUND_MODE_UNAVAILABLE " + Marshal.GetLastWin32Error());
             string lockPath = Below(options.Root, ".install.lock");
             using (var installLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))

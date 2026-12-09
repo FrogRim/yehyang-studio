@@ -148,6 +148,23 @@ try {
     Assert ((Get-Content -LiteralPath $followedPointer -Raw | ConvertFrom-Json).version -eq '5.0.2') 'Second automatic update becomes active'
     Check-Update $followed 0 'Update check after the update finds nothing newer'
     Assert ((Get-Content -LiteralPath $installLog -Raw).Contains('UP_TO_DATE 5.0.2')) 'Update check stops at the newest version'
+    $large = Join-Path $assets 'large-model.gguf'
+    $stream = [IO.File]::Create($large); try { $stream.SetLength(128MB) } finally { $stream.Dispose() }
+    [IO.File]::Copy((Manifest 'feed-5.0.3' '5.0.3' @((Asset 'core' $core2 'zip'), $modelAsset, (Asset 'large' $large 'file' 'vendor/large.gguf'))), $feed, $true)
+    Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class DiskPriority { [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr p, int k, out int v, int l, out int w); public static int Of(IntPtr process) { int v, w; return NtQueryInformationProcess(process, 33, out v, 4, out w) == 0 ? v : -1; } }'
+    $start = [Diagnostics.ProcessStartInfo]::new($setup, ('--quiet --update --no-shortcuts --root "' + $followed + '" --log "' + $installLog + '"'))
+    $start.UseShellExecute = $false; $start.CreateNoWindow = $true
+    $process = [Diagnostics.Process]::Start($start)
+    $clock = [Diagnostics.Stopwatch]::StartNew(); $cpu = @(); $disk = @()
+    while (-not $process.HasExited) {
+        if ($clock.Elapsed.TotalSeconds -gt 60) { $process.Kill(); throw 'Installer test timed out.' }
+        try { $process.Refresh(); $cpu += [string]$process.PriorityClass; $disk += [DiskPriority]::Of($process.Handle) } catch [InvalidOperationException] { }
+        Start-Sleep -Milliseconds 20
+    }
+    Assert ($process.ExitCode -eq 0) 'Background update of a large file succeeds'
+    Assert ($cpu -contains 'Idle') ('Background update runs at idle CPU priority (seen: ' + (($cpu | Sort-Object -Unique) -join '/') + ')')
+    Assert ($disk -contains 0) ('Background update reads the disk at very low priority (seen: ' + (($disk | Sort-Object -Unique) -join '/') + ')')
+    $process.Dispose()
     $assembly = [Reflection.Assembly]::LoadFrom($setup)
     $shortcutMethod = $assembly.GetType('YehyangStudio.Setup.Engine').GetMethod('CreateShortcut', [Reflection.BindingFlags]'Static,NonPublic')
     $link = Join-Path $Work 'Test editor.lnk'
