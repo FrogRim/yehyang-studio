@@ -343,17 +343,18 @@ class ManualServiceTest(unittest.TestCase):
         added = self.call("import", paths=[str(self.photo), str(self.photo)], position=1.5)
         self.assertEqual(
             [(Path(r["path"]).name, r["at"]) for r in added["timeline"]],
-            [("성가.mp4", 0), ("주일.png", 1.5), ("주일.png", 6.5), ("성가.mp4", 11.5)],
+            [("성가.mp4", 0), ("주일.png", 1), ("주일.png", 5.5), ("성가.mp4", 10)],
         )
-        self.assertEqual(added["position"], 11.5)
+        self.assertEqual([t["duration"] for t in added["project"]["transitions"]], [0.5, 0.5, 0.5])
+        self.assertEqual(added["position"], 10.5)
         self.assertIn("1.50초", added["message"])
         part = self.call(
-            "import", paths=[str(self.video)], position=11.5, srcStart=1, srcEnd=3
+            "import", paths=[str(self.video)], position=added["position"], srcStart=1, srcEnd=3
         )
         self.assertEqual(
-            [(r["start"], r["at"]) for r in part["timeline"][3:]], [(1, 11.5), (1.5, 13.5)]
+            [(r["start"], r["at"]) for r in part["timeline"][3:]], [(1, 10), (1.5, 11.5)]
         )
-        self.assertEqual(part["position"], 13.5)
+        self.assertEqual(part["position"], 12)
         self.call("undo")
         self.assertEqual([r["start"] for r in self.call("undo")["timeline"]], [0])
 

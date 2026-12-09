@@ -445,12 +445,26 @@ def _insertion(rows, at):
     return len(rows), None
 
 
-def insertion_time(project, at):
+def insertion_point(project, at):
     rows = timeline(project)
     index, cut = _insertion(rows, at)
     if cut is not None:
-        return cut
-    return rows[index - 1]['end'] if index else 0.0
+        return index + 1, cut
+    return index, rows[index - 1]['end'] if index else 0.0
+
+
+def _overlap(project, clip):
+    return sum(t['duration'] for t in project['transitions'] if clip['id'] in (t['left'], t['right']))
+
+
+def _dissolve_neighbours(project, index, length):
+    clips = project['clips']
+    for left, right in ((index - 1, index), (index, index + 1)):
+        if left < 0 or right == len(clips):
+            continue
+        pair = clips[left], clips[right]
+        if all(_overlap(project, c) + length <= c['duration'] + EPSILON for c in pair):
+            project['transitions'].append({'left': pair[0]['id'], 'right': pair[1]['id'], 'duration': length})
 
 
 def _ripple(project, point, delta):
@@ -473,8 +487,10 @@ def _add_clip(project, op):
     asset = _asset(clips, op, music=False)
     _validate_asset(asset, music=False)
     clips.insert(index, asset)
+    _prune_transitions(project)
+    if 'dissolve' in op:
+        _dissolve_neighbours(project, index, _number(op['dissolve'], '디졸브 길이', positive=True))
     if before is not None:
-        _prune_transitions(project)
         _retime_captions(project, before)
         if 'at' in op:
             _ripple(project, before[index]['at'], round(picture_duration(project) - before[-1]['end'], 9))

@@ -197,6 +197,35 @@ class ProjectTest(unittest.TestCase):
                 self.assertEqual(added['transitions'], [])
                 self.assertEqual((added['music'][0]['at'], added['captions'][0]['at']), (12, 12))
 
+    def test_picture_added_with_a_dissolve_blends_into_both_neighbours_and_moves_what_follows(self):
+        original = apply(empty_project(), [
+            clip('설교', 10), clip('찬양', 6), song(3, at=12, fit=False), caption(12, 13, '찬양'),
+            {'op': 'set_title', 'text': '찬양', 'at': 11, 'end': 13}])
+        added = apply(original, dict(PHOTO, at=4.37, dissolve=0.5))
+        rows = timeline(added)
+        self.assertEqual([(r['name'], r['at'], r['end']) for r in rows],
+                         [('설교.mp4', 0, 4.37), ('환영.png', 3.87, 8.87), ('설교.mp4', 8.37, 14), ('찬양.mp4', 14, 20)])
+        self.assertEqual([(t['left'], t['right'], t['duration']) for t in added['transitions']],
+                         [(rows[0]['id'], rows[1]['id'], 0.5), (rows[1]['id'], rows[2]['id'], 0.5)])
+        self.assertEqual((added['music'][0]['at'], added['captions'][0]['at'], added['titles'][0]['at']), (16, 16, 15))
+
+    def test_video_added_after_the_last_scene_dissolves_from_it(self):
+        added = apply(empty_project(), [clip('설교', 10), dict(clip('찬양', 6), at=10, dissolve=0.5)])
+        self.assertEqual([(r['name'], r['at'], r['end']) for r in timeline(added)],
+                         [('설교.mp4', 0, 10), ('찬양.mp4', 9.5, 15.5)])
+        self.assertEqual([t['duration'] for t in added['transitions']], [0.5])
+
+    def test_dissolve_is_left_out_where_a_scene_is_too_short_for_it(self):
+        near_start = apply(empty_project(), [clip('설교', 10), dict(PHOTO, at=0.3, dissolve=0.5)])
+        rows = timeline(near_start)
+        self.assertEqual([(r['name'], r['at'], r['end']) for r in rows],
+                         [('설교.mp4', 0, 0.3), ('환영.png', 0.3, 5.3), ('설교.mp4', 4.8, 14.5)])
+        self.assertEqual([(t['left'], t['right']) for t in near_start['transitions']], [(rows[1]['id'], rows[2]['id'])])
+        busy = apply(empty_project(), [clip('A', 5), clip('B', 0.8), {'op': 'transition', 'left': 1, 'duration': 0.5},
+                                       dict(PHOTO, at=5.3, dissolve=0.5)])
+        self.assertEqual([(r['name'], r['at']) for r in timeline(busy)], [('A.mp4', 0), ('B.mp4', 4.5), ('환영.png', 5.3)])
+        self.assertEqual(len(busy['transitions']), 1)
+
     def test_explicit_clip_remove_keeps_neighbor_source_and_closes_only_lost_time(self):
         original = apply(empty_project(), [clip('A', 5), clip('B', 6), clip('C', 4),
                                            {'op': 'transition', 'left': 1, 'duration': 1},
