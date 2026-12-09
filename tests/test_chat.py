@@ -69,6 +69,29 @@ class KoreanChatTest(unittest.TestCase):
         self.assertEqual(self.ask("15초에 찬양을 깔아줘")["at"], 15)
         self.assertEqual(self.ask("예배 영상과 사진을 추가해 줘")["action"], "import")
 
+    def test_help_examples_are_understood_without_the_ai(self):
+        for example in chat._quotes(chat._HELP):
+            with self.subTest(example=example):
+                self.edited(example)
+        self.assertEqual(self.edited("두 번째 장면을 맨 앞으로")["clips"][0]["name"], "찬송.mp4")
+        self.assertEqual(self.edited("첫 번째 장면을 맨 뒤로")["clips"][-1]["name"], "인사.mp4")
+        self.assertEqual(self.ask("두 번째 장면 맨 앞 3초 잘라줘")["ops"], [{"op": "delete_range", "start": 10, "end": 13}])
+        self.assertEqual(self.ask("두 번째 장면을 맨 앞으로 가줘")["action"], "seek")
+
+    def test_everyday_words_for_cutting_undoing_exporting_and_dropping_music(self):
+        sermon = project.apply(project.empty_project(), [
+            {"op": "add_clip", "path": "C:/예배/설교.mp4", "kind": "video", "duration": 3000}])
+        for text, ops in {"17분 5초부터 17분 50초까지는 컷 편집해 줘": [{"op": "delete_range", "start": 1025, "end": 1070}],
+                          "13분에서 14분 사이는 제외해 줘": [{"op": "delete_range", "start": 780, "end": 840}]}.items():
+            with self.subTest(text=text):
+                self.assertEqual(chat.interpret(text, sermon, 0)["ops"], ops)
+        self.assertEqual(chat.interpret("13분에서 14분 사이는 제외하고 나머지는 지워줘", sermon, 0)["type"], "reply")
+        self.assertEqual(self.ask("아까 그거 취소해줘")["action"], "undo")
+        self.assertNotEqual(self.ask("아까 넣은 자막 취소해줘").get("action"), "undo")
+        self.assertEqual(self.ask("다 됐으니 파일로 뽑아줘")["action"], "export")
+        self.assertEqual(self.ask("자막을 파일로 뽑아줘")["action"], "auto_captions")
+        self.assertEqual(self.edited("음악은 이번엔 필요 없어")["music"], [])
+
     def test_sound_and_screen(self):
         cases = {
             "배경음악 볼륨을 25%로 낮춰줘": 0.25,
@@ -245,6 +268,20 @@ class KoreanChatTest(unittest.TestCase):
             {"message": {"content": '{"canonical":"이 장면을 빼줘"}'}},
         ]
         self.assertEqual(self.ask('영상이 자꾸 낯설어 보여')['type'], 'reply')
+
+    @patch.dict(os.environ, {"FILMCRAFT_OLLAMA_MODEL": "local:8b"})
+    @patch("church.chat._local_json")
+    def test_model_cannot_turn_a_removal_into_keeping_only_that_range(self, request):
+        sermon = project.apply(project.empty_project(), [
+            {"op": "add_clip", "path": "C:/예배/설교.mp4", "kind": "video", "duration": 3000}])
+        tags = {"models": [{"name": "local:8b"}]}
+        request.side_effect = [
+            tags, {"message": {"content": '{"canonical":"15분 10초부터 16분 40초까지만 남겨줘","question":""}'}},
+            tags, {"message": {"content": '{"canonical":"1분부터 41분까지만 남겨줘","question":""}'}},
+        ]
+        self.assertEqual(chat.interpret("15분 10초에서 16분 40초까지는 필요 없는 부분이야", sermon, 0)["type"], "reply")
+        answer = chat.interpret("설교인 1분부터 41분까지 말고 나머지는 필요 없어", sermon, 0)
+        self.assertEqual(answer.get("ops"), [{"op": "keep_range", "start": 60, "end": 2460}], answer)
 
     @patch.dict(os.environ, {"FILMCRAFT_OLLAMA_MODEL": "remote:latest"})
     @patch("church.chat._local_json")

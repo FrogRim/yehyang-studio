@@ -30,8 +30,9 @@ _MUSIC = r"음악|배경음|배경\s*소리|반주|찬양|노래|브금|bgm"
 _CLIP = r"장면|클립|영상|사진"
 _HERE = rf"여기|(?:현재|지금)(?!\s*(?:{_CLIP}))|재생\s*(?:위치|막대|헤드)"
 _SOUND = r"소리|음량|볼륨|오디오|음소거|뮤트|조용|음성|목소리"
-_DELETE = r"자르|잘라|제거|빼|삭제|지우|지워|없애|도려|걷어|덜어|버리|버려|날려"
+_DELETE = r"자르|잘라|제거|빼|삭제|지우|지워|없애|도려|걷어|덜어|버리|버려|날려|컷\s*편집|제외(?:해|시켜|하자|할|합)"
 _KEEP = r"남기|남겨|유지|살려|시작하|시작해|시작되|부터\s*시작\b|끝나게|끝내|만\s*(?:쓰자|써|쓰고|사용)"
+_REST = r"나머지|말고|외에|외의|빼고|제외하고|제외한|만(?![가-힣])"
 _SPLIT = r"분할|나누|나눠|나뉘|쪼개|쪼갤|둘로\s*잘라"
 _DISSOLVE = r"디[졸솔]브|크로스\s*페이드|겹치면서|겹쳐\s*(?:넘|이어)|(?:부드럽게|자연스럽게)\s*(?:이[어을]|넘어)"
 _WIPE = r"와이프|닦기|닦이|닦아|밀리|밀면서|밀어|밀기|쓸어"
@@ -401,7 +402,9 @@ def _volume(text, project, music, clip):
 
 
 def _order(text, project, clip):
-    if not _has(r"옮|보내|이동|순서|붙여|이어\s*붙|배치", text):
+    verbless = (_ordinals(text) and not _times(text) and not _has(_DELETE + "|" + _KEEP + "|" + _SPLIT, text)
+                and _has(rf"(?:{_CLIP})(?:을|를|은|는)?\s*(?:맨|제일|젤)\s*(?:앞|뒤|끝|처음)\s*(?:으?로|에)(?!\s*(?:가|이동))", text))
+    if not (verbless or _has(r"옮|보내|이동|순서|붙여|이어\s*붙|배치", text)):
         return None
     n = len(project.get("clips", []))
     refs = _ordinals(text)
@@ -705,9 +708,11 @@ def _rules(text, project, position, selected, history):
     dialog = _tool_dialog(masked)
     if dialog:
         return dialog
-    if _has(r"되돌|실행\s*취소|편집\s*취소|원상\s*복구|(?:방금|직전|이전).{0,7}취소|무르|물려", masked):
+    if _has(r"되돌|실행\s*취소|편집\s*취소|원상\s*복구|(?:방금|직전|이전).{0,7}취소|무르|물려"
+            r"|아까\s*(?:그|한|했던)?\s*(?:거|것|걸|편집|작업)?\s*(?:을|를|은|는)?\s*취소", masked):
         return _action("undo", "직전 편집을 되돌립니다.")
-    if _has(r"내보내|내보낼|내보내기|렌더링|렌더해|출력해|완성본.{0,8}(저장|만들)|mp4.{0,10}(저장|만들|뽑)|(?:동)?영상(?:으)?로\s*저장|영상\s*파일로\s*저장", masked):
+    if (_has(r"내보내|내보낼|내보내기|렌더링|렌더해|출력해|완성본.{0,8}(저장|만들)|mp4.{0,10}(저장|만들|뽑)|(?:동)?영상(?:으)?로\s*저장|영상\s*파일로\s*저장", masked)
+            or _has(r"파일로\s*뽑", masked) and not _has(r"자막|가사|음악|소리|오디오|음성|사진|프로젝트", masked)):
         return _action("export", "완성 영상을 MP4로 내보냅니다.")
     if _has(r"프로젝트.{0,8}(?:열|불러|가져)|저장한\s*(?:작업|편집).{0,6}(?:열|불러)", masked):
         return _action("open", "열 프로젝트를 선택해 주세요.")
@@ -733,7 +738,8 @@ def _rules(text, project, position, selected, history):
         return _reply("음악만 일부 자르거나 특정 구간의 소리만 바꾸는 기능은 아직 없습니다. 장면이나 음악 전체의 음량은 조절할 수 있습니다.")
     if sound and _has(r"(?:바람|숨|기침|잡음|소음|노이즈|보컬|목소리)\s*(?:소리)?(?:만|를|을)?\s*(?:빼|없애|제거|지워|삭제)", masked):
         return _reply("녹음에서 특정 소리만 분리할 수는 없습니다. 장면의 원본 소리를 모두 끌까요?")
-    if music and _has(r"삭제|제거|지워|빼|없애", masked) and not _has(r"소리|볼륨|음량|페이드|전환|음소거", masked):
+    unwanted = _has(rf"(?:{_MUSIC})(?:은|는|도)?\s*(?:이번\S*\s*)?필요\s*없", masked)
+    if music and (unwanted or _has(r"삭제|제거|지워|빼|없애", masked)) and not _has(r"소리|볼륨|음량|페이드|전환|음소거", masked):
         ref = _ref(masked, _MUSIC)
         if len(project.get("music", [])) > 1 and not ref:
             return _reply("몇 번째 음악을 뺄까요?")
@@ -987,9 +993,11 @@ def interpret(text, project, position, selected=None, history=None, *, state=Non
             plan = _parse(text, project, position, selected, history, use_model=True)
         removals = {"remove_clip", "remove_music", "remove_caption", "delete_range", "keep_range"}
         if any(op['op'] in removals for op in plan.get('ops', [])):
-            intent = _DELETE + "|" + _KEEP + r"|필요\s*없|안\s*(?:쓸|쓰)|불필요|생략|제외|짧게|컷\s*편집"
+            intent = _DELETE + "|" + _KEEP + r"|필요\s*없|안\s*(?:쓸|쓰)|불필요|생략|제외|짧게"
             if not _has(intent, wording):
                 return _reply("어떤 부분을 편집할까요? 잘라낼 장면이나 남겨 둘 구간을 말씀해 주세요.")
+            if any(op['op'] == 'keep_range' for op in plan['ops']) and not _has(_KEEP + "|" + _REST, wording):
+                return _reply("그 구간을 뺄지, 그 구간만 남길지 “빼줘” 또는 “만 남겨줘”로 말씀해 주세요.")
         return plan
     except (ValueError, OverflowError):
         return _reply("시간, 음량 또는 장면 번호를 다시 확인해 주세요.")
