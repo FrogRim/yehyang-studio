@@ -27,8 +27,8 @@ using FilePath = System.IO.Path;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle(YehyangStudio.Entry.ProductName)]
 [assembly: AssemblyProduct(YehyangStudio.Entry.ProductName)]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
 
 namespace YehyangStudio
 {
