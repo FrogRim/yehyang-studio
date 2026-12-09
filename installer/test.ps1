@@ -48,9 +48,17 @@ function Manifest([string]$name, [string]$version, [object[]]$items) {
     return $path
 }
 function Run([string]$manifest, [int]$expected, [string]$name, [string]$installRoot = $root) {
+    Start-Setup ('--quiet --no-shortcuts --manifest "' + $manifest + '" --root "' + $installRoot + '" --offline-dir "' + $assets + '"') $expected $name
+}
+function Check-Update([string]$installRoot, [int]$expected, [string]$name, [string]$manifest = '') {
+    $arguments = '--quiet --update --no-shortcuts --root "' + $installRoot + '"'
+    if ($manifest) { $arguments += ' --manifest "' + $manifest + '" --offline-dir "' + $assets + '"' }
+    Start-Setup $arguments $expected $name
+}
+function Start-Setup([string]$arguments, [int]$expected, [string]$name) {
     $start = [Diagnostics.ProcessStartInfo]::new()
     $start.FileName = $setup
-    $start.Arguments = '--quiet --no-shortcuts --manifest "' + $manifest + '" --root "' + $installRoot + '" --offline-dir "' + $assets + '" --log "' + $installLog + '"'
+    $start.Arguments = $arguments + ' --log "' + $installLog + '"'
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $process = [Diagnostics.Process]::Start($start)
@@ -119,6 +127,27 @@ try {
     Run $second 1 'Detect modified installed files'
     [IO.File]::WriteAllBytes($app, $content)
     Assert ([IO.File]::ReadAllText($pointer) -eq $savedPointer) 'Every rejected update preserves active version'
+    $reused = ([regex]::Matches((Get-Content -LiteralPath $installLog -Raw), 'VERSION_REUSED')).Count
+    Check-Update $root 0 'Update check with the installed version succeeds' $second
+    $log = Get-Content -LiteralPath $installLog -Raw
+    Assert ($log.Contains('UP_TO_DATE 0.2.0')) 'Update check reports the installed version as the newest'
+    Assert (([regex]::Matches($log, 'VERSION_REUSED')).Count -eq $reused) 'Update check does not re-read the installed files'
+    Check-Update $root 0 'Update check ignores an older published version' $first
+    Assert ([IO.File]::ReadAllText($pointer) -eq $savedPointer) 'Update checks without a newer version leave the active version as it was'
+    $feed = Join-Path $Work 'feed.json'
+    $followed = Join-Path $Work 'followed'
+    $followedPointer = Join-Path $followed 'current.json'
+    [IO.File]::Copy((Manifest 'feed-5.0.0' '5.0.0' @((Asset 'core' $core1 'zip'), $modelAsset)), $feed)
+    Run $feed 0 'Install from a local release list' $followed
+    Assert ((Get-Content -LiteralPath $followedPointer -Raw).Contains('feed.json')) 'Installation remembers the release list it came from'
+    [IO.File]::Copy((Manifest 'feed-5.0.1' '5.0.1' @((Asset 'core' $core2 'zip'), $modelAsset)), $feed, $true)
+    Check-Update $followed 0 'Update check without a list uses the remembered release list'
+    Assert ((Get-Content -LiteralPath $followedPointer -Raw | ConvertFrom-Json).version -eq '5.0.1') 'Newer version from the remembered list becomes active'
+    [IO.File]::Copy((Manifest 'feed-5.0.2' '5.0.2' @((Asset 'core' $core1 'zip'), $modelAsset)), $feed, $true)
+    Check-Update $followed 0 'Second update check still uses the remembered release list'
+    Assert ((Get-Content -LiteralPath $followedPointer -Raw | ConvertFrom-Json).version -eq '5.0.2') 'Second automatic update becomes active'
+    Check-Update $followed 0 'Update check after the update finds nothing newer'
+    Assert ((Get-Content -LiteralPath $installLog -Raw).Contains('UP_TO_DATE 5.0.2')) 'Update check stops at the newest version'
     $assembly = [Reflection.Assembly]::LoadFrom($setup)
     $shortcutMethod = $assembly.GetType('YehyangStudio.Setup.Engine').GetMethod('CreateShortcut', [Reflection.BindingFlags]'Static,NonPublic')
     $link = Join-Path $Work 'Test editor.lnk'
@@ -137,6 +166,10 @@ try {
             Assert ($shortcut.WorkingDirectory -eq $directory) 'Windows shortcut has correct working directory'
         } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shortcut) }
     } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
+    $belongs = $assembly.GetType('YehyangStudio.Setup.Engine').GetMethod('ShortcutPointsInto', [Reflection.BindingFlags]'Static,NonPublic')
+    Assert ($belongs.Invoke($null, @([string]$link, [string]$root))) 'Update refreshes a shortcut that opens this installation'
+    Assert (-not $belongs.Invoke($null, @([string]$link, [string](Join-Path $Work 'install')))) 'Update leaves a shortcut that opens another installation'
+    Assert (-not $belongs.Invoke($null, @([string](Join-Path $Work 'Deleted editor.lnk'), [string]$root))) 'Update does not bring back a deleted shortcut'
     Report 'PASS  All installer integration checks passed.'
     Report ('Logs  ' + $Work)
 } catch {

@@ -95,6 +95,31 @@ function Close-Studio($studio) {
 
 $first = $null; $second = $null
 try {
+    $updates = $assembly.GetType('YehyangStudio.Updates')
+    function Update-Call([string]$name, [object[]]$arguments) { $updates.GetMethod($name, [Reflection.BindingFlags]'NonPublic,Static').Invoke($null, $arguments) }
+    $place = [IO.Path]::GetFullPath((Join-Path $Output 'update-check'))
+    if (Test-Path -LiteralPath $place) { Remove-Item -LiteralPath $place -Recurse -Force }
+    $installRoot = Join-Path $place 'installed'
+    $oldFolder = Join-Path $installRoot 'versions\9.0.0'
+    $newFolder = Join-Path $installRoot 'versions\9.0.1'
+    [void][IO.Directory]::CreateDirectory($oldFolder); [void][IO.Directory]::CreateDirectory($newFolder)
+    Check ((Update-Call 'InstalledRoot' @([string]($oldFolder + '\'))) -eq $installRoot) 'A copy inside versions\<version> finds its installation folder.'
+    Check ($null -eq (Update-Call 'InstalledRoot' @([string]$place))) 'A copy outside an installation does not look for updates.'
+    $versionRecord = Join-Path $installRoot 'current.json'
+    [IO.File]::WriteAllText($versionRecord, '{"version":"9.0.1","entry":"editor.exe"}')
+    Check ($null -eq (Update-Call 'NewerEntry' @([string]$installRoot, '9.0.0'))) 'A newer version without its program file is not opened.'
+    [IO.File]::WriteAllText((Join-Path $newFolder 'editor.exe'), 'x')
+    Check ((Update-Call 'NewerEntry' @([string]$installRoot, '9.0.0')) -eq (Join-Path $newFolder 'editor.exe')) 'An older copy finds the newer installed version.'
+    Check ($null -eq (Update-Call 'NewerEntry' @([string]$installRoot, '9.0.1'))) 'The newest copy does not open itself again.'
+    [IO.File]::WriteAllText($versionRecord, 'not json')
+    Check ($null -eq (Update-Call 'NewerEntry' @([string]$installRoot, '9.0.0'))) 'A damaged version record keeps the current copy open.'
+    $seen = Join-Path $place 'settings'
+    $firstRun = Update-Call 'FirstRunAfterUpdate' @([string]$seen, '9.0.0')
+    $updated = Update-Call 'FirstRunAfterUpdate' @([string]$seen, '9.0.1')
+    $again = Update-Call 'FirstRunAfterUpdate' @([string]$seen, '9.0.1')
+    $older = Update-Call 'FirstRunAfterUpdate' @([string]$seen, '9.0.0')
+    Check ((-not $firstRun) -and $updated -and (-not $again) -and (-not $older)) 'The new-version notice shows once, and only after the version goes up.'
+
     $first = New-Studio
     $import = Element $first 'ImportButton'
     Check ($import.IsVisible -and $import.IsEnabled) 'Add media button is visible and enabled.'

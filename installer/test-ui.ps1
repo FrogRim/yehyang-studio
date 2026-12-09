@@ -54,4 +54,20 @@ try {
     Capture 'installer-complete'
     Capture 'installer-complete-100' 1
     Write-Output 'PASS  Installer UI completed a real offline installation from its install button.'
+    $window.Close()
+    $options.Update = $true
+    $window = [Activator]::CreateInstance($type, $flags, $null, @($options), $null)
+    $window.WindowStartupLocation = [Windows.WindowStartupLocation]::Manual
+    $window.Left = -12000; $window.Top = -12000
+    $window.ShowActivated = $false; $window.ShowInTaskbar = $false
+    $window.Show(); Pump
+    $checks = @(Select-String -LiteralPath $options.Log -Pattern 'UP_TO_DATE 0.1.0').Count
+    $peer = [Windows.Automation.Peers.ButtonAutomationPeer]::new((Private 'action'))
+    ([Windows.Automation.Provider.IInvokeProvider]$peer.GetPattern([Windows.Automation.Peers.PatternInterface]::Invoke)).Invoke()
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    do { Pump } while ((Private 'busy') -and $clock.Elapsed.TotalSeconds -lt 30)
+    if ($null -ne (Private 'installed')) { throw 'The update window reinstalled the version that is already installed.' }
+    if (@(Select-String -LiteralPath $options.Log -Pattern 'UP_TO_DATE 0.1.0').Count -ne $checks + 1) { throw ('Update check did not finish: ' + (Private 'status').Text) }
+    Capture 'installer-up-to-date'
+    Write-Output 'PASS  Update window reports that the installed version is the newest.'
 } finally { $window.Close(); $app.Shutdown() }

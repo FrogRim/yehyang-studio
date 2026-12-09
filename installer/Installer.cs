@@ -48,6 +48,8 @@ namespace YehyangStudio.Setup
     {
         public string version { get; set; }
         public string entry { get; set; }
+        public string manifest { get; set; }
+        public string offlineDirectory { get; set; }
     }
 
     public sealed class Installed
@@ -59,7 +61,7 @@ namespace YehyangStudio.Setup
     public sealed class Options
     {
         public const string DefaultManifest = "https://github.com/FrogRim/yehyang-studio/releases/latest/download/install-manifest.json";
-        public string Manifest = DefaultManifest;
+        public string Manifest;
         public string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "YehyangStudio");
         public string OfflineDirectory;
         public string Log;
@@ -90,7 +92,14 @@ namespace YehyangStudio.Setup
             if (value.Root.Length <= Path.GetPathRoot(value.Root).Length)
                 throw new ArgumentException("드라이브 전체를 설치 폴더로 사용할 수 없습니다.");
             if (value.OfflineDirectory != null) value.OfflineDirectory = Path.GetFullPath(value.OfflineDirectory);
+            if (value.Manifest != null && !OnWeb(value.Manifest)) value.Manifest = Path.GetFullPath(value.Manifest);
             return value;
+        }
+
+        public static bool OnWeb(string address)
+        {
+            Uri uri;
+            return Uri.TryCreate(address, UriKind.Absolute, out uri) && (uri.Scheme == "https" || uri.Scheme == "http");
         }
     }
 
@@ -109,6 +118,8 @@ namespace YehyangStudio.Setup
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
         private readonly object logLock = new object();
         private string logPath;
+        private string manifestSource;
+        private string offlineDirectory;
         private long expanded;
         private const long MaxExpanded = 12L * 1024 * 1024 * 1024;
         private static readonly Regex HashPattern = new Regex("^[0-9a-f]{64}$", RegexOptions.CultureInvariant);
@@ -118,6 +129,15 @@ namespace YehyangStudio.Setup
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool CreateHardLink(string newName, string existingName, IntPtr attributes);
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetPriorityClass(IntPtr process, uint priority);
+
+        private const uint ProcessModeBackgroundBegin = 0x00100000;
 
         public Engine(Options value, Action<Status> report, CancellationToken token)
         {
@@ -220,10 +240,9 @@ namespace YehyangStudio.Setup
 
         private string ReadManifest()
         {
-            Uri uri;
-            if (Uri.TryCreate(options.Manifest, UriKind.Absolute, out uri) && (uri.Scheme == "https" || uri.Scheme == "http"))
+            if (Options.OnWeb(manifestSource))
             {
-                using (var response = Open(options.Manifest))
+                using (var response = Open(manifestSource))
                 using (var source = response.GetResponseStream())
                 using (var buffer = new MemoryStream())
                 {
@@ -238,7 +257,7 @@ namespace YehyangStudio.Setup
                     return Utf8.GetString(buffer.ToArray()).TrimStart('\ufeff');
                 }
             }
-            var file = new FileInfo(options.Manifest);
+            var file = new FileInfo(manifestSource);
             if (!file.Exists || file.Length > 4 * 1024 * 1024) throw new InvalidDataException("설치 목록을 읽을 수 없습니다.");
             return File.ReadAllText(file.FullName, Utf8).TrimStart('\ufeff');
         }
@@ -312,10 +331,10 @@ namespace YehyangStudio.Setup
             try
             {
                 string offline = null;
-                if (options.OfflineDirectory != null)
+                if (offlineDirectory != null)
                 {
-                    offline = Path.Combine(options.OfflineDirectory, asset.sha256);
-                    if (!File.Exists(offline)) offline = Path.Combine(options.OfflineDirectory, Uri.UnescapeDataString(new Uri(asset.url).Segments.Last()));
+                    offline = Path.Combine(offlineDirectory, asset.sha256);
+                    if (!File.Exists(offline)) offline = Path.Combine(offlineDirectory, Uri.UnescapeDataString(new Uri(asset.url).Segments.Last()));
                     if (!File.Exists(offline)) throw new FileNotFoundException("설치 파일이 없습니다.", offline);
                 }
                 using (var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -401,7 +420,27 @@ namespace YehyangStudio.Setup
             if (options.NoShortcuts) return;
             string target = Below(destination, entry);
             foreach (string folder in new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.Programs) })
-                CreateShortcut(target, destination, Path.Combine(folder, "예향Studio.lnk"));
+            {
+                string path = Path.Combine(folder, "예향Studio.lnk");
+                if (!options.Update || ShortcutPointsInto(path, options.Root)) CreateShortcut(target, destination, path);
+            }
+        }
+
+        internal static bool ShortcutPointsInto(string path, string root)
+        {
+            if (!File.Exists(path)) return false;
+            object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+            try
+            {
+                object shortcut = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { path });
+                try
+                {
+                    string target = Convert.ToString(shortcut.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, shortcut, null));
+                    return target.StartsWith(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+                }
+                finally { Marshal.FinalReleaseComObject(shortcut); }
+            }
+            finally { Marshal.FinalReleaseComObject(shell); }
         }
 
         internal static void CreateShortcut(string target, string destination, string path)
@@ -454,23 +493,34 @@ namespace YehyangStudio.Setup
             EnsurePlain(options.Root);
             Directory.CreateDirectory(options.Root);
             if (logPath == null) logPath = Below(options.Root, "install.log");
+            if (options.Quiet && options.Update && !SetPriorityClass(GetCurrentProcess(), ProcessModeBackgroundBegin))
+                Log("BACKGROUND_MODE_UNAVAILABLE " + Marshal.GetLastWin32Error());
             string lockPath = Below(options.Root, ".install.lock");
             using (var installLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
-                Log("START " + options.Manifest);
+                string pointer = Below(options.Root, "current.json");
+                Current current = File.Exists(pointer) ? json.Deserialize<Current>(File.ReadAllText(pointer, Utf8)) : null;
+                bool remembered = options.Update && options.Manifest == null && options.OfflineDirectory == null && current != null;
+                string chosenManifest = options.Manifest ?? (remembered ? current.manifest : null);
+                offlineDirectory = options.OfflineDirectory ?? (remembered ? current.offlineDirectory : null);
+                manifestSource = chosenManifest ?? Options.DefaultManifest;
+                Log("START " + manifestSource);
                 progress(new Status("설치할 버전을 확인하고 있습니다.", 0));
                 string body = ReadManifest();
                 Manifest manifest = Validate(body);
                 string manifestHash;
                 using (var sha = SHA256.Create()) manifestHash = BitConverter.ToString(sha.ComputeHash(Utf8.GetBytes(body))).Replace("-", "").ToLowerInvariant();
-                string pointer = Below(options.Root, "current.json");
-                if (File.Exists(pointer))
+                Version existingVersion, incomingVersion;
+                if (current != null && current.version != null && Version.TryParse(current.version.Split('-')[0], out existingVersion)
+                    && Version.TryParse(manifest.version.Split('-')[0], out incomingVersion))
                 {
-                    Current current = json.Deserialize<Current>(File.ReadAllText(pointer, Utf8));
-                    Version existingVersion, incomingVersion;
-                    if (current != null && current.version != null && Version.TryParse(current.version.Split('-')[0], out existingVersion)
-                        && Version.TryParse(manifest.version.Split('-')[0], out incomingVersion) && existingVersion > incomingVersion)
-                        throw new InvalidOperationException("이미 더 최신 버전이 설치되어 있습니다.");
+                    if (options.Update && incomingVersion <= existingVersion)
+                    {
+                        Log("UP_TO_DATE " + current.version);
+                        progress(new Status("설치된 버전: " + current.version, 1));
+                        return null;
+                    }
+                    if (existingVersion > incomingVersion) throw new InvalidOperationException("이미 더 최신 버전이 설치되어 있습니다.");
                 }
                 string destination = Below(options.Root, "versions/" + manifest.version);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination));
@@ -515,7 +565,7 @@ namespace YehyangStudio.Setup
                         moved = true;
                     }
                     cancellation.ThrowIfCancellationRequested();
-                    AtomicText(pointer, json.Serialize(new Current { version = manifest.version, entry = manifest.entry }));
+                    AtomicText(pointer, json.Serialize(new Current { version = manifest.version, entry = manifest.entry, manifest = chosenManifest, offlineDirectory = offlineDirectory }));
                     try { Shortcuts(destination, manifest.entry); }
                     catch (Exception ex) { Log("SHORTCUT_WARNING " + ex); progress(new Status("설치는 끝났습니다. 바로가기는 만들지 못했습니다.", 1)); }
                     Log("PASS installed " + manifest.version + " " + destination);
@@ -602,8 +652,12 @@ namespace YehyangStudio.Setup
             try
             {
                 installed = await Task.Run(() => engine.Install());
-                detail.Text = "설치를 마쳤습니다.\n기존에 받은 AI 모델은 다음 업데이트에도 사용합니다.";
-                action.Content = "예향Studio 열기";
+                if (installed == null) detail.Text = "이미 최신 버전입니다.\n지금 쓰는 예향Studio를 그대로 쓰시면 됩니다.";
+                else
+                {
+                    detail.Text = "설치를 마쳤습니다.\n기존에 받은 AI 모델은 다음 업데이트에도 사용합니다.";
+                    action.Content = "예향Studio 열기";
+                }
             }
             catch (OperationCanceledException) { engine.Log("CANCELLED"); status.Text = "설치를 중단했습니다. 기존 편집기는 그대로 두었습니다."; }
             catch (Exception ex) { engine.Log("FAIL " + ex); status.Text = "설치를 마치지 못했습니다.\n" + ex.Message; action.Content = "다시 시도"; }

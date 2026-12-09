@@ -49,6 +49,7 @@ namespace YehyangStudio
         {
             try
             {
+                if (Updates.OpenNewerVersion()) return;
                 var app = new Application();
                 app.DispatcherUnhandledException += (s, e) =>
                 {
@@ -338,7 +339,12 @@ namespace YehyangStudio
             Window.Loaded += async (s, e) =>
             {
                 tick.Start();
+                string version = Updates.InstalledVersion();
+                if (version != null && Updates.FirstRunAfterUpdate(Entry.SettingsFolder(), version))
+                    Post("새 버전(" + version + ")으로 바뀌었습니다.", false);
+                string updateProblem = Updates.CheckInBackground();
                 await Work("state", null, false);
+                if (updateProblem != null) Status("업데이트 확인을 시작하지 못했습니다. " + updateProblem);
             };
             Window.Closing += OnClosing;
             Window.Closed += (s, e) =>
@@ -524,12 +530,8 @@ namespace YehyangStudio
             }
             try
             {
-                // Each update creates a new version directory. The open project stays in this process.
-                string versionFolder = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(FilePath.DirectorySeparatorChar);
-                var parent = Directory.GetParent(versionFolder);
-                string arguments = "--update";
-                if (parent != null && parent.Name == "versions" && parent.Parent != null)
-                    arguments += " --root \"" + parent.Parent.FullName + "\"";
+                string root = Updates.InstalledRoot(AppDomain.CurrentDomain.BaseDirectory);
+                string arguments = root == null ? "--update" : "--update --root \"" + root + "\"";
                 Process.Start(new ProcessStartInfo(setup, arguments) { UseShellExecute = true });
             }
             catch (Exception ex)

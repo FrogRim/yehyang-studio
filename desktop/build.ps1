@@ -80,7 +80,7 @@ try {
         "/resource:$(Join-Path $PSScriptRoot 'DialogStyles.xaml'),Editor.DialogStyles.xaml",
         "/resource:$(Join-Path $PSScriptRoot 'ExportDialog.xaml'),Editor.ExportDialog.xaml")
     $arguments += @($references | ForEach-Object { '/reference:' + (Join-Path $framework $_) })
-    $arguments += @('Editor.cs','ExportDialog.cs','CloudDialog.cs','ManualTools.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+    $arguments += @('Editor.cs','ExportDialog.cs','CloudDialog.cs','ManualTools.cs','Updates.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
     & $compiler @arguments
     if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)." }
     Write-Output "PASS  WPF desktop build and C# warning checks: $outputPath"
