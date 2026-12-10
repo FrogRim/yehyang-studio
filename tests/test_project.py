@@ -303,5 +303,17 @@ class ProjectTest(unittest.TestCase):
             validate({**original, 'transitions': [{'left': 'old-id', 'right': [], 'duration': 2}]})
 
 
+    def test_media_paths_must_be_plain_files_on_this_pc(self):
+        for path in (r'\127.0.0.1\예배\찬양.mp4', '//127.0.0.1/예배/찬양.mp4', r'\?\UNC\127.0.0.1\예배\찬양.mp4',
+                     '/예배/찬양.mp4', 'C:/교회 영상/찬양.mp4" -o "C:/교회 영상/시작.bat'):
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(EditError, 'PC'):
+                    apply(empty_project(), {**clip('찬양', 5), 'path': path})
+                saved = apply(empty_project(), clip('찬양', 5))
+                saved['clips'][0]['path'] = path
+                with self.assertRaisesRegex(EditError, 'PC'):
+                    validate(saved)
+
+
 if __name__ == '__main__':
     unittest.main()

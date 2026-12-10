@@ -180,6 +180,12 @@ class LayerTests(unittest.TestCase):
         opaque = self.frame(p, 0.5, background="blue")
         self.assertLess(max(opaque[before : before + 3]), 30)
 
+    def test_overlay_path_must_be_a_plain_file_on_this_pc(self):
+        logo = str(self.work / "시작 로고.png")
+        for path in (logo + '" -o "' + str(self.work / "시작.bat"), r"\\127.0.0.1\예배\로고.png"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "PC"):
+                self.apply({}, op="set_effect", kind="overlay", at=0, end=1, path=path, x=0, y=0, scale=0.3)
+
     def test_spectrum_depends_on_actual_audio(self):
         p = {}
         self.apply(

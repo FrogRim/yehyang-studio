@@ -780,7 +780,12 @@ def _rebase(doc, meta, project, source, target):
         media = entry["kind"].get("Media", {}).get("media", {}).get("File")
         if not media:
             continue
-        absolute = (source.parent / media["path"]).resolve()
+        joined = source.parent / media["path"]
+        if not layers.local_file(str(joined)):
+            raise NativeProjectError(
+                "프로젝트의 원본 파일이 이 PC에 있지 않습니다. 네트워크 위치의 파일은 PC로 복사한 뒤 다시 연결해 주세요."
+            )
+        absolute = joined.resolve()
         info = entry.get("metadata", {})
         if _SOURCE in info:
             recorded = info[_SOURCE]

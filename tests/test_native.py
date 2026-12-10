@@ -249,6 +249,31 @@ class NativeProjectTests(unittest.TestCase):
             native.write_project(original, self.file)
         self.assertEqual(self.file.read_bytes(), edited)
 
+    def test_network_media_in_an_opened_project_is_refused_before_it_is_looked_up(self):
+        native.write_project(self.make_project(), self.file)
+        doc = json.loads(self.file.read_bytes())
+        media = [
+            e["kind"]["Media"]["media"]["File"]
+            for e in doc["project"]["items"].values()
+            if e["kind"].get("Media", {}).get("media", {}).get("File")
+        ]
+        media[0]["path"] = r"\\127.0.0.1\yehyang-no-share\설교.mp4"
+        meta = native._metadata(doc)
+        meta.pop(native._DIGEST)
+        meta[native._DIGEST] = native._digest(doc)
+        self.file.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        looked_up = []
+        resolve = Path.resolve
+
+        def recording(path, strict=False):
+            looked_up.append(str(path))
+            return resolve(path, strict)
+
+        with patch.object(Path, "resolve", recording):
+            with self.assertRaisesRegex(native.NativeProjectError, "PC"):
+                native.read_project(self.file)
+        self.assertFalse([p for p in looked_up if "127.0.0.1" in p])
+
     def test_offline_import_error_preserves_existing_project(self):
         native.write_project(empty_project(), self.file)
         old = self.file.read_bytes()

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from math import isfinite
-from pathlib import PurePosixPath, PureWindowsPath
+from pathlib import PureWindowsPath
 
 from . import layers
 
@@ -50,8 +50,8 @@ def _text(value, label):
 
 def _path(value):
     value = _text(value, '원본 파일 경로')
-    if '\x00' in value or not (PureWindowsPath(value).is_absolute() or PurePosixPath(value).is_absolute()):
-        raise EditError('원본 파일의 전체 경로가 필요합니다.')
+    if not layers.local_file(value):
+        raise EditError('원본 파일은 이 PC에 있는 파일의 전체 경로여야 합니다. 네트워크 위치의 파일은 PC로 복사한 뒤 골라 주세요.')
     return value
 
 

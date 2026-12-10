@@ -5,7 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 import math
 import os
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path
 import re
 import shutil
 import unicodedata
@@ -28,6 +28,7 @@ _SIZES = {
     "4:3": (1440, 1080),
 }
 _CANVAS = {"ratio": "16:9", "fit": "contain", "zoom": 1.0, "pan": 0.0, "blur": 0.0}
+_LOCAL_FILE = re.compile(r"[A-Za-z]:[\\/][^\x00-\x1f\"*:<>?|]*")
 _CAPTION = {
     "size": 57.0,
     "color": "#FFFFFF",
@@ -93,6 +94,10 @@ def _number(value, field, low, high=None):
 def _choice(value, field, choices):
     if not isinstance(value, str) or value not in choices:
         raise ValueError(f"{field} 값은 다음 중 하나여야 합니다. {', '.join(choices)}")
+
+
+def local_file(value):
+    return isinstance(value, str) and _LOCAL_FILE.fullmatch(value) is not None
 
 
 def _color(value):
@@ -170,17 +175,9 @@ def validate(project):
                 ):
                     raise ValueError("효과 또는 검정 배경 제거를 켜거나 꺼 주세요.")
                 if e["kind"] == "overlay":
-                    path = e.get("path")
-                    if (
-                        not isinstance(path, str)
-                        or "\0" in path
-                        or not (
-                            PureWindowsPath(path).is_absolute()
-                            or PurePosixPath(path).is_absolute()
-                        )
-                    ):
+                    if not local_file(e.get("path")):
                         raise ValueError(
-                            "오버레이로 사용할 사진이나 영상 파일을 골라 주세요."
+                            "오버레이로 사용할 사진이나 영상 파일을 골라 주세요. 이 PC에 있는 파일이어야 합니다."
                         )
                 if e["kind"] == "light":
                     _choice(e.get("style", "glow"), "빛 효과", ("glow", "particles"))
