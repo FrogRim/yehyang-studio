@@ -80,6 +80,13 @@ class KoreanChatTest(unittest.TestCase):
         self.assertEqual(self.ask("15초에 찬양을 깔아줘")["at"], 15)
         self.assertEqual(self.ask("예배 영상과 사진을 추가해 줘")["action"], "import")
 
+    def test_a_photo_or_video_said_with_a_time_goes_in_at_that_time(self):
+        for text, at in (("0분 12초에 사진이나 영상 넣어줘", 12), ("15초에 사진 추가해줘", 15), ("1분 5초에 영상 넣어줘", 65)):
+            with self.subTest(text=text):
+                answer = self.ask(text, pos=2)
+                self.assertEqual((answer["action"], answer.get("at")), ("import", at), answer)
+        self.assertNotIn("at", self.ask("사진 넣어줘", pos=2))
+
     def test_help_examples_are_understood_without_the_ai(self):
         for example in chat._quotes(chat._HELP):
             with self.subTest(example=example):

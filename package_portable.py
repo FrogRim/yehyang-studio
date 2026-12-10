@@ -359,6 +359,8 @@ def stage(args):
             checked_copy(module, staged / "church" / module.name)
         checked_copy(ROOT / "release/사용안내.txt", staged / "사용안내.txt")
         checked_copy(ROOT / "release/OPEN-SOURCE.txt", staged / "licenses/OPEN-SOURCE.txt")
+        checked_copy(ROOT / "licenses/WebView2-SDK-LICENSE.txt", staged / "licenses/WebView2-SDK-LICENSE.txt")
+        checked_copy(ROOT / "licenses/WebView2-SDK-NOTICE.txt", staged / "licenses/WebView2-SDK-NOTICE.txt")
         package_runtime(staged, python_root)
         has_fc = package_engines(staged, ff_dir, args.require_filmcraft)
         if args.with_local_ai:

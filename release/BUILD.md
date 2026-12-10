@@ -18,12 +18,13 @@
 | Qwen 화면 입력 파일 | `cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864` |
 | Whisper small Q5_1 | `ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb` |
 | Microsoft runtime | x64 CRT와 OpenMP 재배포 DLL |
+| Microsoft.Web.WebView2 NuGet | 1.0.4370.26, `1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4` |
 
 FilmCraft의 파일별 해시는 `vendor/filmcraft/UPSTREAM.json`에 있습니다. 모델과 llama.cpp를 받는 명령은 `evaluation/Download-Qwen-Test.cmd`에 있습니다. Whisper 실행 파일과 CPython 빌드 입력은 현재 로컬 배포 stage에서 관리합니다. 공개 소스만 복제한 환경에서 모든 바이너리를 자동으로 복원하는 절차는 아직 없습니다.
 
 ## 빌드
 
-1. 백엔드 시험과 Ruff를 실행합니다.
+1. `scripts/Get-TestDependencies.ps1`로 고정된 WebView2 SDK 파일을 `vendor/webview2`에 받고, 백엔드 시험과 Ruff를 실행합니다.
 2. 화면 프로그램을 `.work/release/예향Studio.exe`로 빌드합니다.
 3. `installer/build.ps1`로 설치 프로그램을 빌드합니다.
 4. 아래 명령에서 `--installer`를 실제 빌드한 파일로 지정합니다.

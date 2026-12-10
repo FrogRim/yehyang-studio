@@ -787,6 +787,8 @@ def _rules(text, project, position, selected, history):
     if re.match(r"^\s*(?:\d+\s*번(?:째)?\s*)?(?:음악|영상|사진|자료|파일|클립|장면)(?:\s*(?:과|와|이나|,|하고)\s*(?:영상|사진|음악|파일))*.{0,15}(?:추가|불러|가져|이어\s*붙|모아|합쳐|삽입|새로\s*넣)", masked) and not _ordinals(masked):
         return _action("import", "추가할 영상이나 사진을 선택해 주세요.")
     if _has(r"(?:자료|파일|사진|영상|장면)(?:를|을|도|이랑|과|와)?\s*(?:하나\s*)?(?:더\s*)?(?:넣어|추가해|붙여\s*줘|불러|가져와)", masked) and not _ordinals(masked):
+        if times and _has(r"(?:시간|분|초|:\d\d)\s*(?:쯤|정도)?\s*(?:위치|지점|부분)?\s*에(?:서)?(?![가-힣])", masked):
+            return _action("import", f"{edits.time_text(times[0])}에 넣을 자료를 선택해 주세요.", at=times[0])
         return _action("import", "추가할 자료를 선택해 주세요.")
     if clip and _has(r"(?:장면|클립|영상)(?:으?로|에)\s*(?:이동|가\s*줘|가자)", masked) and len(_ordinals(masked)) <= 1:
         rows = edits.timeline(project)
@@ -1026,6 +1028,10 @@ def interpret(text, project, position, selected=None, history=None, *, state=Non
         return _reply("알겠습니다.")
     if considering:
         return _reply("먼저 미리보기에서 확인해 보세요. 바꾸기로 정하면 편집할 장면과 동작을 말씀해 주세요.")
+    from . import worship
+    youtube = worship.request(text, lambda rest: _times(_mask(rest).casefold()))
+    if youtube:
+        return youtube
     try:
         position = float(position)
         if not math.isfinite(position) or position < 0:

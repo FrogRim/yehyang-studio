@@ -18,7 +18,7 @@ import uuid
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from church import analysis, chat, edit_context, native, project as edits, render, scene_search
+from church import analysis, chat, edit_context, native, project as edits, render, scene_search, worship
 
 
 def atomic_write(path, data):
@@ -621,6 +621,9 @@ def _chat(directory, state, request, position):
                 reply = result(state, "changed", "사진 길이를 참고 영상의 장면 길이에 맞췄습니다.")
     elif action == "seek":
         reply = result(state, "seek", plan["message"], position=_inside(plan["at"], 0, edits.duration(state["project"])))
+    elif action == "worship_add":
+        shown, row = worship.add(worship.settings_folder(), plan["video"], plan["start"], plan["end"])
+        reply = result(state, "worship", worship.added_message(row), worship=shown)
     else:
         extra = {k: plan[k] for k in ("srcStart", "srcEnd", "tab") if k in plan}
         reply = result(state, action or "reply", plan["message"], position=plan.get("at", position), **extra)
@@ -714,6 +717,9 @@ def handle(request):
         saved = directory / state["native_file"] if state.get("native_file") else None
         write_bundle(state["project"], path, native_file=saved)
         return result(state, message=f"원본과 프로젝트를 {path.name}에 저장했습니다. 압축을 풀고 프로젝트.fcproj를 여세요.")
+    if action == "worship":
+        message, shown = worship.handle(request)
+        return result(snapshot(directory), "worship", message, worship=shown)
     if action == "preview" or (action == "choose" and request.get("mode") == "preview"):
         state = snapshot(directory)
         if action == "choose":

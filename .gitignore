@@ -17,6 +17,8 @@
 !/desktop/*.cs
 !/desktop/*.xaml
 !/desktop/*.ps1
+!/desktop/*.json
+!/desktop/*.html
 !/installer/
 /installer/*
 !/installer/*.cs
@@ -37,6 +39,8 @@
 /licenses/*
 !/licenses/llama-cpp.txt
 !/licenses/Qwen-4B-LICENSE.txt
+!/licenses/WebView2-SDK-LICENSE.txt
+!/licenses/WebView2-SDK-NOTICE.txt
 !/vendor/
 /vendor/*
 !/vendor/filmcraft/

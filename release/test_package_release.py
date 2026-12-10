@@ -77,13 +77,23 @@ class ReleaseArchiveTest(unittest.TestCase):
                 source.parent.mkdir(parents=True, exist_ok=True)
                 source.write_bytes(b"runtime fixture")
             for name in ("church/service.py", "LICENSE", "THIRD_PARTY.md", "release/사용안내.txt",
-                         "release/OPEN-SOURCE.txt", "release/WHISPER-ORIGIN.txt", "app.exe", "setup.exe"):
+                         "release/OPEN-SOURCE.txt", "release/WHISPER-ORIGIN.txt", "app.exe", "setup.exe",
+                         "licenses/WebView2-SDK-LICENSE.txt", "licenses/WebView2-SDK-NOTICE.txt",
+                         *("vendor/webview2/" + n for n in release.WEBVIEW2_FILES)):
                 source = root / name
                 source.parent.mkdir(parents=True, exist_ok=True)
                 source.write_bytes(b"public fixture")
+            fixture = hashlib.sha256(b"public fixture").hexdigest()
             with patch.object(release, "ROOT", root), patch.object(release.portable, "verify_folder",
-                                                                   return_value={"files": dict.fromkeys(names)}):
+                                                                   return_value={"files": dict.fromkeys(names)}),                     patch.object(release, "WEBVIEW2_FILES", dict.fromkeys(release.WEBVIEW2_FILES, fixture)):
                 result = release.core_inputs(stage, root / "app.exe", root / "setup.exe")
+                (root / "vendor/webview2/WebView2Loader.dll").write_bytes(b"changed")
+                with self.assertRaises(release.ReleaseError):
+                    release.core_inputs(stage, root / "app.exe", root / "setup.exe")
+            for name in release.WEBVIEW2_FILES:
+                self.assertEqual(result[name], root / "vendor/webview2" / name)
+            for name in ("licenses/WebView2-SDK-LICENSE.txt", "licenses/WebView2-SDK-NOTICE.txt"):
+                self.assertEqual(result[name], root / name)
             self.assertNotIn("personal-project.json", result)
             self.assertNotIn("bundle-manifest.json", result)
             self.assertFalse(any(name.endswith(".gguf") or name.startswith("vendor/ffmpeg/") for name in result))

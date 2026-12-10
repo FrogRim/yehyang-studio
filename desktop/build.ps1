@@ -72,17 +72,29 @@ try {
         }
         foreach ($bitmap in $bitmaps) { $iconOut.Write([byte[]]$bitmap.Bytes) }
     } finally { $iconOut.Dispose() }
-    $references = @('System.dll','System.Core.dll','System.Security.dll','System.Web.Extensions.dll','System.Xaml.dll',
+    $webview = Join-Path (Split-Path $PSScriptRoot -Parent) 'vendor\webview2'
+    $webviewFiles = @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wpf.dll','WebView2Loader.dll')
+    foreach ($name in $webviewFiles) {
+        if (-not (Test-Path -LiteralPath (Join-Path $webview $name) -PathType Leaf)) {
+            throw "Missing $name. Run scripts/Get-TestDependencies.ps1 to fetch the pinned WebView2 SDK files."
+        }
+    }
+    $references = @('System.dll','System.Core.dll','System.Drawing.dll','System.Security.dll','System.Web.Extensions.dll','System.Windows.Forms.dll','System.Xaml.dll',
         'WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll')
     $arguments = @('/nologo','/target:winexe','/platform:anycpu','/optimize+','/warn:4','/warnaserror+',
         '/utf8output','/codepage:65001',"/out:$outputPath","/win32manifest:$buildManifest","/win32icon:$buildIcon",
         "/resource:$(Join-Path $PSScriptRoot 'MainWindow.xaml'),Editor.MainWindow.xaml",
         "/resource:$(Join-Path $PSScriptRoot 'DialogStyles.xaml'),Editor.DialogStyles.xaml",
-        "/resource:$(Join-Path $PSScriptRoot 'ExportDialog.xaml'),Editor.ExportDialog.xaml")
+        "/resource:$(Join-Path $PSScriptRoot 'ExportDialog.xaml'),Editor.ExportDialog.xaml",
+        "/resource:$(Join-Path $PSScriptRoot 'presets.json'),Editor.presets.json",
+        "/resource:$(Join-Path $PSScriptRoot 'WorshipPlayer.html'),Editor.WorshipPlayer.html",
+        "/reference:$(Join-Path $webview 'Microsoft.Web.WebView2.Core.dll')",
+        "/reference:$(Join-Path $webview 'Microsoft.Web.WebView2.Wpf.dll')")
     $arguments += @($references | ForEach-Object { '/reference:' + (Join-Path $framework $_) })
-    $arguments += @('Editor.cs','ExportDialog.cs','CloudDialog.cs','ManualTools.cs','Updates.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+    $arguments += @('Editor.cs','ExportDialog.cs','CloudDialog.cs','ManualTools.cs','Updates.cs','Presets.cs','WorshipDialog.cs','WorshipPlayer.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
     & $compiler @arguments
     if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)." }
+    foreach ($name in $webviewFiles) { Copy-Item -LiteralPath (Join-Path $webview $name) -Destination $outputFolder -Force }
     Write-Output "PASS  WPF desktop build and C# warning checks: $outputPath"
 } finally {
     if ([IO.File]::Exists($buildManifest)) { [IO.File]::Delete($buildManifest) }

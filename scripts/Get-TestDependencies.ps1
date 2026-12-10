@@ -48,4 +48,11 @@ $archive = [IO.Compression.ZipFile]::OpenRead($filmcraft)
 try {
     Copy-Entry $archive 'filmcraft-0.21.0-windows-x64-portable/filmcraft-cli.exe' 'vendor/filmcraft/filmcraft-cli.exe' '81153ca9bd75829863222f1212ea66b8a267d1933eaf479b04c7789d1ea346fa'
 } finally { $archive.Dispose() }
-Write-Host 'PASS  FFmpeg and FilmCraft test dependencies are ready.'
+$webview = Get-Archive 'microsoft.web.webview2.1.0.4370.26.nupkg' 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4370.26/microsoft.web.webview2.1.0.4370.26.nupkg' '1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4'
+$archive = [IO.Compression.ZipFile]::OpenRead($webview)
+try {
+    Copy-Entry $archive 'lib/net462/Microsoft.Web.WebView2.Core.dll' 'vendor/webview2/Microsoft.Web.WebView2.Core.dll' '43319abb99f77a74cc7e05c987e8e3dc9029bfd95bb2bbb9eef61c4976998313'
+    Copy-Entry $archive 'lib/net462/Microsoft.Web.WebView2.Wpf.dll' 'vendor/webview2/Microsoft.Web.WebView2.Wpf.dll' 'bacbc2252b260d20329b8bedc09390e61df21b7e8aef3fc1411862d86ddbae03'
+    Copy-Entry $archive 'runtimes/win-x64/native/WebView2Loader.dll' 'vendor/webview2/WebView2Loader.dll' '37996d81f0f3a13e93549f74f722fce25d70b00e93e4a470c34b75d7231bfd1d'
+} finally { $archive.Dispose() }
+Write-Host 'PASS  FFmpeg, FilmCraft and WebView2 build and test dependencies are ready.'

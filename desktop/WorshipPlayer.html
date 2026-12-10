@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>예배 영상</title>
+<style>
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+#player { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+#cover { position: fixed; inset: 0; background: #000; display: none; }
+#problem { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
+           background: #000; color: #f2ede4; font: 28px/1.5 "Malgun Gothic", sans-serif; text-align: center; padding: 0 8%; }
+#problem button { margin-top: 28px; font: inherit; font-size: 22px; padding: 10px 26px; border-radius: 6px;
+                  border: 1px solid #f0b965; background: #f0b965; color: #241a0d; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<div id="cover"></div>
+<div id="problem"><div id="reason"></div><button id="youtube" type="button">유튜브에서 열기</button></div>
+<script>
+"use strict";
+var query = new URLSearchParams(location.search);
+var video = query.get("v");
+var start = Number(query.get("s")) || 0;
+var end = query.has("e") ? Number(query.get("e")) : null;
+var player = null, finished = false, failed = false;
+var reasons = {
+  2: "영상 주소가 올바르지 않습니다.",
+  5: "이 영상을 재생하지 못했습니다.",
+  100: "영상을 찾을 수 없습니다. 지워졌거나 비공개일 수 있습니다.",
+  101: "이 영상은 앱 안에서 재생할 수 없습니다. 올린 사람이 막아 두었거나 지워진 영상일 수 있습니다.",
+  150: "이 영상은 앱 안에서 재생할 수 없습니다. 올린 사람이 막아 두었거나 지워진 영상일 수 있습니다.",
+  network: "인터넷에 연결되지 않아 유튜브 재생기를 불러오지 못했습니다."
+};
+
+function send(message) {
+  if (window.chrome && chrome.webview) chrome.webview.postMessage(JSON.stringify(message));
+}
+
+function finish() {
+  if (finished || failed) return;
+  finished = true;
+  try { player.pauseVideo(); } catch (error) { }
+  document.getElementById("cover").style.display = "block";
+  send({ event: "ended" });
+}
+
+function fail(code) {
+  if (failed) return;
+  failed = true;
+  document.getElementById("reason").textContent = reasons[code] || reasons[5];
+  document.getElementById("problem").style.display = "flex";
+  send({ event: "error", code: String(code), text: reasons[code] || reasons[5] });
+}
+
+window.togglePause = function () {
+  if (!player || finished || failed || !player.getPlayerState) return;
+  if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo();
+};
+
+window.onYouTubeIframeAPIReady = function () {
+  var vars = { start: Math.floor(start), autoplay: 1, controls: 1, rel: 0, playsinline: 1, fs: 0, iv_load_policy: 3 };
+  if (end !== null) vars.end = Math.ceil(end);
+  player = new YT.Player("player", {
+    videoId: video,
+    playerVars: vars,
+    events: {
+      onReady: function (event) { event.target.playVideo(); send({ event: "ready" }); },
+      onStateChange: function (event) {
+        if (event.data === 0) finish();
+        else if (event.data === 1) {
+          if (finished) { finished = false; document.getElementById("cover").style.display = "none"; }
+          send({ event: "playing", time: player.getCurrentTime() });
+        }
+        else if (event.data === 2) send({ event: "paused" });
+      },
+      onError: function (event) { fail(event.data); }
+    }
+  });
+  setInterval(function () {
+    if (!finished && end !== null && player && player.getCurrentTime && player.getCurrentTime() >= end) finish();
+  }, 200);
+};
+
+document.getElementById("youtube").addEventListener("click", function () { send({ event: "open-youtube" }); });
+document.addEventListener("keydown", function (event) {
+  if (event.key === "Escape") send({ event: "close" });
+  else if (event.key === " ") { event.preventDefault(); window.togglePause(); }
+});
+
+if (!/^[A-Za-z0-9_-]{11}$/.test(video || "")) fail(2);
+else {
+  var api = document.createElement("script");
+  api.src = "https://www.youtube.com/iframe_api";
+  api.onerror = function () { fail("network"); };
+  document.head.appendChild(api);
+}
+</script>
+</body>
+</html>

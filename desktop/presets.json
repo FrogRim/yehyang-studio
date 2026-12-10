@@ -1,0 +1,10 @@
+{
+  "presets": [
+    {"id": "delete_range", "label": "구간 지우기", "blank": false,
+     "text": "{start_min}분 {start_sec}초부터 {end_min}분 {end_sec}초까지 잘라줘"},
+    {"id": "insert_media", "label": "사진·영상 넣기", "blank": false,
+     "text": "{at_min}분 {at_sec}초에 사진이나 영상 넣어줘"},
+    {"id": "worship_video", "label": "유튜브 구간 넣기", "blank": true,
+     "text": "{url} {start_min}분 {start_sec}초부터 {end_min}분 {end_sec}초까지 예배 영상 목록에 넣어줘"}
+  ]
+}

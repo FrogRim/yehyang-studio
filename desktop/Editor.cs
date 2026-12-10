@@ -27,8 +27,8 @@ using FilePath = System.IO.Path;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle(YehyangStudio.Entry.ProductName)]
 [assembly: AssemblyProduct(YehyangStudio.Entry.ProductName)]
-[assembly: AssemblyVersion("0.3.1.0")]
-[assembly: AssemblyFileVersion("0.3.1.0")]
+[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyFileVersion("0.4.0.0")]
 
 namespace YehyangStudio
 {
@@ -305,6 +305,7 @@ namespace YehyangStudio
             resizeDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };
             resizeDelay.Tick += (s, e) => { resizeDelay.Stop(); DrawTracks(); };
             WireEvents();
+            SetupPresets();
             UpdateButtons();
         }
 
@@ -366,6 +367,7 @@ namespace YehyangStudio
             };
             El<Button>("FilesButton").Click += (s, e) => OpenFileMenu();
             El<Button>("SaveButton").Click += async (s, e) => await SaveProject(false);
+            El<Button>("WorshipButton").Click += (s, e) => OpenWorship();
             El<Button>("ExportButton").Click += async (s, e) => await Export();
             El<Button>("RedoButton").Click += async (s, e) => await Work("redo", null, false);
             El<Button>("StartButton").Click += (s, e) => UserSeek(0, false);
@@ -664,12 +666,24 @@ namespace YehyangStudio
         {
             string text = input.Text.Trim();
             if (busy || !ready || text.Length == 0) return;
+            input.Clear();
+            await SendText(text);
+        }
+
+        private async Task SendText(string text)
+        {
             Post(text, true);
             El<StackPanel>("Examples").Visibility = Visibility.Collapsed;
-            input.Clear();
             await Work("chat", Values.Fields("text", text, "position", position,
                 "selected", selected.Length == 0 ? null : selected), true);
             if (!closed) input.Focus();
+        }
+
+        private void OpenWorship()
+        {
+            if (busy) return;
+            PauseHere();
+            new WorshipDialog(Window, Entry.SettingsFolder(), fields => backend.Request("worship", fields)).Window.ShowDialog();
         }
 
         private async Task<Data> Work(string action, Data fields, bool reply)
@@ -1139,6 +1153,9 @@ namespace YehyangStudio
             UpdateZoomButtons();
             El<Button>("UndoButton").IsEnabled = editable && canUndo;
             El<Button>("SendButton").IsEnabled = editable && !string.IsNullOrWhiteSpace(input.Text);
+            El<Button>("WorshipButton").IsEnabled = !busy;
+            El<WrapPanel>("PresetButtons").IsEnabled = editable;
+            El<Button>("PresetSend").IsEnabled = editable && PresetReady();
             if (candidatePanel != null) candidatePanel.IsEnabled = editable;
             scrub.IsEnabled = editable && duration > 0;
             El<TextBlock>("PlayText").Text = playing ? "일시 정지" : "재생";

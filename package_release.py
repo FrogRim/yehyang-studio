@@ -22,9 +22,14 @@ import package_portable as portable
 
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 REPOSITORY = "FrogRim/yehyang-studio"
 MAX_ASSET_SIZE = 2 * 1024**3
+WEBVIEW2_FILES = {
+    "Microsoft.Web.WebView2.Core.dll": "43319abb99f77a74cc7e05c987e8e3dc9029bfd95bb2bbb9eef61c4976998313",
+    "Microsoft.Web.WebView2.Wpf.dll": "bacbc2252b260d20329b8bedc09390e61df21b7e8aef3fc1411862d86ddbae03",
+    "WebView2Loader.dll": "37996d81f0f3a13e93549f74f722fce25d70b00e93e4a470c34b75d7231bfd1d",
+}
 MODEL_ASSETS = (
     {
         "id": "qwen", "kind": "file",
@@ -151,10 +156,17 @@ def core_inputs(stage, app_exe, installer):
         "사용안내.txt": ROOT / "release/사용안내.txt",
         "licenses/OPEN-SOURCE.txt": ROOT / "release/OPEN-SOURCE.txt",
         "vendor/whisper/ORIGIN.txt": ROOT / "release/WHISPER-ORIGIN.txt",
+        "licenses/WebView2-SDK-LICENSE.txt": ROOT / "licenses/WebView2-SDK-LICENSE.txt",
+        "licenses/WebView2-SDK-NOTICE.txt": ROOT / "licenses/WebView2-SDK-NOTICE.txt",
     })
+    for name, expected in WEBVIEW2_FILES.items():
+        source = ROOT / "vendor/webview2" / name
+        if not source.is_file() or digest(source) != expected:
+            raise ReleaseError(f"Run scripts/Get-TestDependencies.ps1: {source} is missing or is not the pinned WebView2 SDK file.")
+        inputs[name] = source
     required = {"runtime/python.exe", "runtime/python311.zip", "vendor/filmcraft/filmcraft-cli.exe",
                 "vendor/qwen/llama-completion.exe", "vendor/qwen/llama-mtmd-cli.exe",
-                "vendor/whisper/whisper-cli.exe", "church/service.py"}
+                "vendor/whisper/whisper-cli.exe", "church/service.py", *WEBVIEW2_FILES}
     if not required <= inputs.keys():
         raise ReleaseError(f"The stage is missing required runtime files: {sorted(required - inputs.keys())}")
     for source in inputs.values():

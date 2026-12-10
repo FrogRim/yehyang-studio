@@ -33,6 +33,12 @@ https://huggingface.co/Qwen/Qwen3.5-4B
 https://huggingface.co/unsloth/Qwen3.5-4B-GGUF
 https://github.com/ggml-org/llama.cpp/releases/tag/b12868
 
+Microsoft Edge WebView2 SDK 1.0.4370.26
+Microsoft Corporation
+Microsoft.Web.WebView2.Core.dll, Microsoft.Web.WebView2.Wpf.dll, WebView2Loader.dll
+licenses/WebView2-SDK-LICENSE.txt, WebView2-SDK-NOTICE.txt
+https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26
+
 Microsoft Visual C++ Runtime
 Microsoft Corporation
 Windows x64 CRT와 OpenMP 재배포 파일을 앱 폴더에서 사용합니다.
