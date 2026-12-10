@@ -783,7 +783,7 @@ def _rebase(doc, meta, project, source, target):
         joined = source.parent / media["path"]
         if not layers.local_file(str(joined)):
             raise NativeProjectError(
-                "프로젝트의 원본 파일이 이 PC에 있지 않습니다. 네트워크 위치의 파일은 PC로 복사한 뒤 다시 연결해 주세요."
+                "프로젝트의 원본 파일이 이 PC에 있지 않아 열 수 없습니다. 네트워크 위치의 원본은 쓸 수 없습니다."
             )
         absolute = joined.resolve()
         info = entry.get("metadata", {})
