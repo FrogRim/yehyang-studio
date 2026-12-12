@@ -20,7 +20,7 @@ using System.Windows.Media;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("예향Studio 설치")]
 [assembly: AssemblyProduct("예향Studio")]
-[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyVersion("0.4.1.0")]
 
 namespace YehyangStudio.Setup
 {
@@ -222,7 +222,7 @@ namespace YehyangStudio.Setup
                 request.AllowAutoRedirect = false;
                 request.Timeout = 30000;
                 request.ReadWriteTimeout = 30000;
-                request.UserAgent = "YehyangStudio-Setup/0.4.0";
+                request.UserAgent = "YehyangStudio-Setup/0.4.1";
                 var response = (HttpWebResponse)request.GetResponse();
                 int status = (int)response.StatusCode;
                 if (status >= 300 && status <= 399)

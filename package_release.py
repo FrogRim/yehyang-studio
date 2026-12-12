@@ -22,7 +22,7 @@ import package_portable as portable
 
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 REPOSITORY = "FrogRim/yehyang-studio"
 MAX_ASSET_SIZE = 2 * 1024**3
 WEBVIEW2_FILES = {
