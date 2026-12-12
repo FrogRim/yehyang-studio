@@ -84,6 +84,19 @@ class RenderTest(unittest.TestCase):
                   "-c:a", "libmp3lame", "-c:v", "copy", "-disposition:v:0", "attached_pic", cover)
         self.assertEqual(renderer.probe(cover)["kind"], "audio")
 
+    def test_jpeg_photo_after_a_dissolve_is_exported(self):
+        photo = self.path / "단체사진.jpg"
+        media_cmd("-f", "lavfi", "-i", "color=c=green:s=1280x720", "-frames:v", "1", "-pix_fmt", "yuvj420p", photo)
+        self.assertEqual(renderer.probe(photo)["format"], "image2")
+        project = empty_project()
+        project.update(clips=[clip("r", self.red, 1.5), clip("p", photo, 1.5, kind="image")],
+                       transitions=[dict(left="r", right="p", duration=0.5)])
+        out = self.path / "사진 전환.mp4"
+        renderer.render(project, out)
+        self.assertAlmostEqual(renderer.probe(out)["duration"], 2.5, delta=0.06)
+        r, g, b = pixel(frame(out, 2.2))
+        self.assertTrue(g > 90 and r < 60 and b < 60, (r, g, b))
+
     def test_master_and_window_use_same_dissolve_fades_subtitles_and_music(self):
         project = empty_project()
         project.update(clips=[clip("r", self.red, 1.5), clip("b", self.blue, 1.5, volume=0)],

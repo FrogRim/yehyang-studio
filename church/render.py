@@ -294,7 +294,8 @@ def _picture(graph, inputs, clip, begin, span, frames, width, height, fps, canva
         raise RenderError(f"화면 트랙에서 영상을 읽을 수 없습니다. {clip['name']}")
     filters = ["setpts=PTS-STARTPTS"]
     video_index = index
-    hold = media["video_end"] > 0 and clip.get("start", 0) + local >= media["video_end"] - 0.00001
+    hold = (media["kind"] != "image" and media["video_end"] > 0
+            and clip.get("start", 0) + local >= media["video_end"] - 0.00001)
     if hold:
         # Audio can outlast the picture. Decode the last picture separately so seeking
         # directly into the audio tail renders the same held frame as continuous playback.
