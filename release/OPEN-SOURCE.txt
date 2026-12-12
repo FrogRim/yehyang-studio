@@ -9,11 +9,11 @@ ArtCraft Team과 FilmCraft 기여자
 vendor/filmcraft/LICENSE-MIT, LICENSE-APACHE, NOTICE, OFL-*.txt
 https://github.com/storytold/filmcraft/tree/1d72183dba1a424c16404741982472f98e294253
 
-FFmpeg 8.1.1 full build
+FFmpeg 9.1 full build
 FFmpeg 개발진, Gyan과 각 구성 요소의 저작권자
 설치 프로그램이 Gyan의 공식 배포 파일을 직접 내려받습니다.
 licenses/FFmpeg-GPL-3.txt, licenses/FFmpeg-build-and-source.txt
-https://github.com/GyanD/codexffmpeg/releases/tag/8.1.1
+https://github.com/GyanD/codexffmpeg/releases/tag/9.1
 
 CPython 3.11.11
 Python Software Foundation
