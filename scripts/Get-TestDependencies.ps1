@@ -37,11 +37,11 @@ function Copy-Entry([IO.Compression.ZipArchive]$Archive, [string]$Entry, [string
     if ((Get-FileHash -LiteralPath $targetPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Hash) { throw ('Extracted tool hash mismatch: ' + $Target) }
     Write-Host ('PASS  Installed verified test tool ' + $Target)
 }
-$ffmpeg = Get-Archive 'ffmpeg-8.1.1-full_build.zip' 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.1/ffmpeg-8.1.1-full_build.zip' '49b28c5f16addd40239a66949973458769b7056fb7752c30ac0d53389d09a552'
+$ffmpeg = Get-Archive 'ffmpeg-9.1-full_build.zip' 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build.zip' 'f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48'
 $archive = [IO.Compression.ZipFile]::OpenRead($ffmpeg)
 try {
-    Copy-Entry $archive 'ffmpeg-8.1.1-full_build/bin/ffmpeg.exe' 'vendor/ffmpeg/ffmpeg.exe' '09948d4cdd0650da6ff5a87577469f2a218dc2615ae379f8f734d24c49de0f73'
-    Copy-Entry $archive 'ffmpeg-8.1.1-full_build/bin/ffprobe.exe' 'vendor/ffmpeg/ffprobe.exe' 'a6618e99bb58869ded3c6f37b53aa1a8d701c3591dbb7b5b317d47369c112be2'
+    Copy-Entry $archive 'ffmpeg-9.1-full_build/bin/ffmpeg.exe' 'vendor/ffmpeg/ffmpeg.exe' '3ab4a9c404504ebff6662d6a48661db952f88ee7fb7d5949a711cad7a763b2cf'
+    Copy-Entry $archive 'ffmpeg-9.1-full_build/bin/ffprobe.exe' 'vendor/ffmpeg/ffprobe.exe' 'ff181a5b52664aae7a9f673c3a718440706b33511e8a3e38064ff4f21f1a7bed'
 } finally { $archive.Dispose() }
 $filmcraft = Get-Archive 'filmcraft-0.21.0-windows-x64-portable.zip' 'https://github.com/storytold/filmcraft/releases/download/v0.21.0/filmcraft-0.21.0-windows-x64-portable.zip' '59aa7c7f8e4ad2bb14ce58622b4d22d7ed0142172c5597a6a3f81f6eb20862da'
 $archive = [IO.Compression.ZipFile]::OpenRead($filmcraft)

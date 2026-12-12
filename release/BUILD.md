@@ -12,7 +12,7 @@
 | --- | --- |
 | CPython standalone | x64 3.11.11 |
 | FilmCraft ZIP | 0.21.0, `59aa7c7f8e4ad2bb14ce58622b4d22d7ed0142172c5597a6a3f81f6eb20862da` |
-| FFmpeg full ZIP | 8.1.1, `49b28c5f16addd40239a66949973458769b7056fb7752c30ac0d53389d09a552` |
+| FFmpeg full ZIP | 9.1, `f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48` |
 | llama.cpp CPU ZIP | b12868, `0e3b26770cf2268a0d4b85f7bf2cbaf66f7604be912f2f61c593e1ec7573121f` |
 | Qwen3.5-4B Q4_K_M | `00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4` |
 | Qwen 화면 입력 파일 | `cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864` |

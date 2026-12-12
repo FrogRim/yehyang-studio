@@ -66,7 +66,7 @@ class LayerTests(unittest.TestCase):
         run = subprocess.run(
             [
                 *args,
-                "-filter_complex_script",
+                "-/filter_complex",
                 str(path),
                 "-map",
                 "[result]",

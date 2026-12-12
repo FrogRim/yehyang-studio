@@ -12,7 +12,7 @@
 | LLVM OpenMP | llama.cpp CPU 릴리스에 포함된 파일 | `vendor/qwen/LICENSE-LLVM-OpenMP` | [LLVM](https://github.com/llvm/llvm-project) |
 | Whisper 모델 | 다국어 small Q5_1, 190,085,487 바이트 | MIT, `vendor/whisper/LICENSE-Whisper.txt` | [OpenAI Whisper](https://github.com/openai/whisper), [고정 모델 파일](https://huggingface.co/ggerganov/whisper.cpp/blob/0b364b566045a405be7225ee1e415a073e04da77/ggml-small-q5_1.bin) |
 | whisper.cpp, ggml | 초기 배포판에서 시험한 Windows 실행 파일 | MIT, `vendor/whisper/LICENSE-ggml.txt` | [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [ggml](https://github.com/ggml-org/ggml) |
-| FFmpeg | Gyan 8.1.1 full build | GPL-3.0, 내려받은 배포판의 `LICENSE`와 `README.txt` | [공식 빌드](https://github.com/GyanD/codexffmpeg/releases/tag/8.1.1), [FFmpeg 소스](https://github.com/FFmpeg/FFmpeg/commit/239f2c733d) |
+| FFmpeg | Gyan 9.1 full build | GPL-3.0, 내려받은 배포판의 `LICENSE`와 `README.txt` | [공식 빌드](https://github.com/GyanD/codexffmpeg/releases/tag/9.1), [FFmpeg 소스](https://github.com/FFmpeg/FFmpeg/commit/74e4393595) |
 | Microsoft Edge WebView2 SDK | 1.0.4370.26, `Microsoft.Web.WebView2.Core.dll`, `Microsoft.Web.WebView2.Wpf.dll`, x64 `WebView2Loader.dll` | BSD 형식의 Microsoft 라이선스, `licenses/WebView2-SDK-LICENSE.txt`와 `WebView2-SDK-NOTICE.txt` | [NuGet 패키지](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26) |
 | Microsoft Visual C++ Runtime | x64 CRT와 OpenMP 재배포 파일 | Microsoft 재배포 조건 | [Microsoft 안내](https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files) |
 

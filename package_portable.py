@@ -208,7 +208,7 @@ def smoke(staged, has_fc):
     for name in ("ffmpeg", "ffprobe"):
         exe = staged / "vendor" / "ffmpeg" / (name + ".exe")
         line = subprocess.check_output([str(exe), "-version"], stderr=subprocess.STDOUT).splitlines()[0]
-        if b"8.1.1-full_build-www.gyan.dev" not in line:
+        if b"9.1-full_build-www.gyan.dev" not in line:
             raise BuildError(f"Unexpected bundled {name} version: {line!r}")
     if has_fc:
         line = subprocess.check_output([str(staged / "vendor/filmcraft/filmcraft-cli.exe"), "--version"])
@@ -341,7 +341,7 @@ def stage(args):
     system_ff = shutil.which("ffmpeg.exe")
     ff_dir = args.ffmpeg_dir or (Path(system_ff).parent if system_ff else None)
     if not ff_dir:
-        raise BuildError("Find the tested Gyan FFmpeg 8.1.1 bin folder with --ffmpeg-dir.")
+        raise BuildError("Find the tested Gyan FFmpeg 9.1 bin folder with --ffmpeg-dir.")
     python_root = args.python_root or (Path(os.environ["APPDATA"]) / "uv/python/cpython-3.11.11-windows-x86_64-none")
     final = DIST / (APP + "-로컬AI" if args.with_local_ai else APP)
     under_dist(final)
@@ -410,7 +410,7 @@ def main():
     parser.add_argument("step", choices=["stage", "package"])
     parser.add_argument("--require-filmcraft", action="store_true", help="Require the verified official Windows CLI.")
     parser.add_argument("--python-root", type=Path, help="Standalone x64 CPython 3.11.11 directory for staging.")
-    parser.add_argument("--ffmpeg-dir", type=Path, help="Tested Gyan 8.1.1 x64 bin directory for staging.")
+    parser.add_argument("--ffmpeg-dir", type=Path, help="Tested Gyan 9.1 x64 bin directory for staging.")
     parser.add_argument("--with-local-ai", action="store_true", help="Build the offline Qwen4B edition.")
     parser.add_argument("--qwen-dir", type=Path, default=Path.home() / "Downloads/Yehyang-model-test")
     parser.add_argument("--vc-redist", type=Path, help="Visual C++ Redist/MSVC/version/x64 folder.")

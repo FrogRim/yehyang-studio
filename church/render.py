@@ -487,7 +487,7 @@ def _section(project, layout, edges, caption_data, work, output, start, first, l
            "-filter_complex_threads", "2"]
     for args in inputs:
         cmd.extend(args)
-    cmd += ["-filter_complex_script", str(script), "-map", "[outv]", "-map", "[outa]",
+    cmd += ["-/filter_complex", str(script), "-map", "[outv]", "-map", "[outa]",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast" if preview else "veryfast",
             "-crf", "23" if preview else str(_QUALITIES[quality][0]), "-threads", "4", "-bf", "0", "-g", str(2 * fps)]
     if final_length is None:

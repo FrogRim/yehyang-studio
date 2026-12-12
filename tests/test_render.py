@@ -138,7 +138,7 @@ class RenderTest(unittest.TestCase):
         outfile = self.path / "부분.mp4"
         with patch.object(renderer, "_run", wraps=renderer._run) as run:
             renderer.render(project, outfile, start=0.25, end=0.60, preview=True)
-        invocation = next(c.args[0] for c in run.call_args_list if "-filter_complex_script" in c.args[0])
+        invocation = next(c.args[0] for c in run.call_args_list if "-/filter_complex" in c.args[0])
         self.assertAlmostEqual(float(invocation[invocation.index("-ss") + 1]), 0.75)
         self.assertAlmostEqual(pixel(frame(outfile, 0.0))[2], 255 * 0.75 / 2, delta=15)
         self.assertGreater(rms(outfile, 0.1), 0.01)

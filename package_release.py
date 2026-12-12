@@ -46,14 +46,14 @@ MODEL_ASSETS = (
 )
 FFMPEG_ASSET = {
     "id": "ffmpeg", "kind": "zip",
-    "url": "https://github.com/GyanD/codexffmpeg/releases/download/8.1.1/ffmpeg-8.1.1-full_build.zip",
-    "sha256": "49b28c5f16addd40239a66949973458769b7056fb7752c30ac0d53389d09a552",
-    "size": 252194496,
+    "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build.zip",
+    "sha256": "f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48",
+    "size": 264268459,
     "files": {
-        "ffmpeg-8.1.1-full_build/bin/ffmpeg.exe": "vendor/ffmpeg/ffmpeg.exe",
-        "ffmpeg-8.1.1-full_build/bin/ffprobe.exe": "vendor/ffmpeg/ffprobe.exe",
-        "ffmpeg-8.1.1-full_build/LICENSE": "licenses/FFmpeg-GPL-3.txt",
-        "ffmpeg-8.1.1-full_build/README.txt": "licenses/FFmpeg-build-and-source.txt",
+        "ffmpeg-9.1-full_build/bin/ffmpeg.exe": "vendor/ffmpeg/ffmpeg.exe",
+        "ffmpeg-9.1-full_build/bin/ffprobe.exe": "vendor/ffmpeg/ffprobe.exe",
+        "ffmpeg-9.1-full_build/LICENSE": "licenses/FFmpeg-GPL-3.txt",
+        "ffmpeg-9.1-full_build/README.txt": "licenses/FFmpeg-build-and-source.txt",
     },
 }
 WHISPER_ASSET = {
